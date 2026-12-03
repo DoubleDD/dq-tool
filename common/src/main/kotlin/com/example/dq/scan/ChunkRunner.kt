@@ -68,7 +68,7 @@ class ChunkRunner(
                 var total = 0L
                 val acc = LinkedHashMap<String, LongArray>() // column -> [null, empty, ruleHit]
                 for (batch in partition(cols, COL_BATCH)) {
-                    val sql = dialect.buildColumnStatsSql(job.schemaName, table.tableName, batch,
+                    val sql = dialect.buildColumnStatsSql(conn, job.schemaName, table.tableName, batch,
                         range, chunkKey, rules, table.sampled,
                         table.sampleRows ?: settings.sampleRows,
                         table.estRows)

@@ -441,6 +441,15 @@ abstract class AbstractDialect : DbDialect {
     override fun buildColumnStatsSql(schema: String, table: String, cols: List<ColumnMeta>,
                                      range: Range?, chunkKey: ColumnMeta?, rules: List<NullRule>?,
                                      sampled: Boolean, sampleRows: Long, estRows: Long?): String {
+        val qTable = qualifiedTable(schema, table)
+        val from = if (sampled) sampledFrom(qTable, sampleRows, estRows) else qTable
+        val suffix = if (sampled) sampledLimit(sampleRows) else ""
+        return buildColumnStatsSqlFrom(from, suffix, cols, range, chunkKey, rules)
+    }
+
+    /** 按指定 FROM 源与尾部采样后缀组装统计 SQL(供子类按表特性定制采样源而无需复制外层聚合与谓词拼装) */
+    protected fun buildColumnStatsSqlFrom(from: String, sampledSuffix: String, cols: List<ColumnMeta>,
+                                          range: Range?, chunkKey: ColumnMeta?, rules: List<NullRule>?): String {
         val select = StringBuilder("SELECT COUNT(*) AS total")
         for (i in cols.indices) {
             val c = cols[i]
@@ -463,34 +472,36 @@ abstract class AbstractDialect : DbDialect {
             }
         }
 
-        val from = if (sampled)
-            sampledFrom(qualifiedTable(schema, table), sampleRows, estRows)
-        else
-            qualifiedTable(schema, table)
-
         val sql = StringBuilder(select).append(" FROM ").append(from)
 
-        val predicates = ArrayList<String>()
-        if (range != null && chunkKey != null && !(range.start == null && range.end == null && !range.nullChunk)) {
-            val qKey = quote(chunkKey.name)
-            if (range.nullChunk) {
-                predicates.add("$qKey IS NULL")
-            } else {
-                if (range.start != null) {
-                    predicates.add(qKey + " >= " + literal(range.start, chunkKey))
-                }
-                if (range.end != null) {
-                    predicates.add(qKey + " < " + literal(range.end, chunkKey))
-                }
-            }
+        val predicate = chunkRangePredicate(range, chunkKey)
+        if (predicate != null) {
+            sql.append(" WHERE ").append(predicate)
         }
-        if (predicates.isNotEmpty()) {
-            sql.append(" WHERE ").append(predicates.joinToString(" AND "))
-        }
-        if (sampled) {
-            sql.append(sampledLimit(sampleRows))
+        if (sampledSuffix.isNotEmpty()) {
+            sql.append(sampledSuffix)
         }
         return sql.toString()
+    }
+
+    /** 分段谓词;分区主表采样时需放进子查询,保证 LIMIT 作用于当前分段而非全表 */
+    protected fun chunkRangePredicate(range: Range?, chunkKey: ColumnMeta?): String? {
+        if (range == null || chunkKey == null ||
+                (range.start == null && range.end == null && !range.nullChunk)) {
+            return null
+        }
+        val qKey = quote(chunkKey.name)
+        if (range.nullChunk) {
+            return "$qKey IS NULL"
+        }
+        val predicates = ArrayList<String>()
+        if (range.start != null) {
+            predicates.add(qKey + " >= " + literal(range.start, chunkKey))
+        }
+        if (range.end != null) {
+            predicates.add(qKey + " < " + literal(range.end, chunkKey))
+        }
+        return predicates.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
     }
 
     /** 采样 FROM 子句;默认不特殊处理(配合 sampledLimit 退化为 LIMIT 采样,结果有偏) */

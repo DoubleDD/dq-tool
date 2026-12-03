@@ -179,6 +179,16 @@ interface DbDialect {
                             range: Range?, chunkKey: ColumnMeta?, rules: List<NullRule>?,
                             sampled: Boolean, sampleRows: Long, estRows: Long?): String
 
+    /**
+     * 带连接的统计 SQL 生成重载:默认委托无连接纯函数版本。
+     * 部分方言在采样等场景需按目标表字典属性选择语法(如 PG/金仓 分区主表不支持 TABLESAMPLE,需退化为子查询 LIMIT)。
+     */
+    @Throws(SQLException::class)
+    fun buildColumnStatsSql(conn: Connection, schema: String, table: String, cols: List<ColumnMeta>,
+                            range: Range?, chunkKey: ColumnMeta?, rules: List<NullRule>?,
+                            sampled: Boolean, sampleRows: Long, estRows: Long?): String =
+        buildColumnStatsSql(schema, table, cols, range, chunkKey, rules, sampled, sampleRows, estRows)
+
     /** 统计 SQL 的选择项布局:每列依次包含哪些度量(null/empty/rule) */
     fun selectorLayout(cols: List<ColumnMeta>, rules: List<NullRule>?): List<BooleanArray>
 
