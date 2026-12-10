@@ -2,6 +2,7 @@ package com.example.dq.controller;
 
 import com.example.dq.config.AppConfig;
 import com.example.dq.model.OpenFileRequest;
+import com.example.dq.util.FileLandings;
 import com.example.dq.util.SystemOpen;
 import io.javalin.http.Context;
 
@@ -16,7 +17,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -72,32 +73,36 @@ public class SystemController {
             throw new IllegalArgumentException("只能保存 /api/ 下的 GET 导出接口");
         }
         HttpRequest.Builder req = HttpRequest.newBuilder(
-                URI.create("http://127.0.0.1:" + port.getAsInt() + target)).GET();
+                toLoopbackUri(port.getAsInt(), target)).GET();
         if (!accessTokens.isEmpty()) {
             req.header("X-Dq-Token", accessTokens.get(0));
         }
         // 流式:响应体直接写盘,不经内存;生成耗时期间本请求挂起(前端已弹「正在导出」)
         HttpResponse<InputStream> resp = HTTP.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
-        String name = sanitize(filenameFromDisposition(
-                resp.headers().firstValue("Content-Disposition").orElse(null)));
+        String name = FileLandings.INSTANCE.sanitizeFileName(filenameFromDisposition(
+                resp.headers().firstValue("Content-Disposition").orElse(null)), "download");
         Path dir = config.getDataDir().resolve("exports");
         Files.createDirectories(dir);
         Path tmp = dir.resolve(name + "." + UUID.randomUUID().toString().substring(0, 8) + ".part");
-        Path file = dir.resolve(name);
         long size;
-        try (InputStream in = resp.body(); OutputStream out = Files.newOutputStream(tmp)) {
-            if (resp.statusCode() / 100 != 2) {
-                // 错误体一般很小,读出来给提示(与 Tauri 侧 Rust 读错误体一致)
-                String msg = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                throw new IllegalStateException("导出失败:HTTP " + resp.statusCode() + " " + msg.trim());
+        Path landed;
+        try {
+            try (InputStream in = resp.body(); OutputStream out = Files.newOutputStream(tmp)) {
+                if (resp.statusCode() / 100 != 2) {
+                    // 错误体一般很小,读出来给提示
+                    String msg = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                    throw new IllegalStateException("导出失败:HTTP " + resp.statusCode() + " " + msg.trim());
+                }
+                size = in.transferTo(out);
             }
-            size = in.transferTo(out);
+            // 输出流已关闭后再原子落位;同名目标被 Excel/WPS 占用(Windows os error 5)时自动顺延为 `xxx (1).xlsx`
+            landed = FileLandings.INSTANCE.moveWithFallback(tmp, dir, name);
         } catch (Exception e) {
             Files.deleteIfExists(tmp);
             throw e;
         }
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-        ctx.json(Map.of("path", file.toAbsolutePath().toString(), "name", name, "size", size));
+        String actualName = landed.getFileName().toString();
+        ctx.json(Map.of("path", landed.toAbsolutePath().toString(), "name", actualName, "size", size));
     }
 
     /** 数据目录内真实文件解析:resolve 对绝对路径直接取自身;normalize + toRealPath 消解 ../ 与符号链接 */
@@ -118,12 +123,27 @@ public class SystemController {
         return real;
     }
 
-    /** 解码后的文件名理论上都是后端生成的 basename,仍防一手路径分隔符 */
-    private static String sanitize(String name) {
-        int unix = name.lastIndexOf('/');
-        int win = name.lastIndexOf('\\');
-        int idx = Math.max(unix, win);
-        return idx >= 0 ? name.substring(idx + 1) : name;
+    /** 组装本机回环 URI:已合法编码的路径直过;偶有未编码的非 ASCII/空格/特殊字符时按字节做百分号转义,不双转已有 %XX */
+    static URI toLoopbackUri(int port, String target) {
+        String raw = "http://127.0.0.1:" + port + target;
+        try {
+            return URI.create(raw);
+        } catch (IllegalArgumentException ignored) {
+            StringBuilder sb = new StringBuilder("http://127.0.0.1:").append(port);
+            HexFormat hex = HexFormat.of().withUpperCase();
+            for (int i = 0; i < target.length(); ) {
+                int cp = target.codePointAt(i);
+                i += Character.charCount(cp);
+                if (cp > 0x20 && cp < 0x7F && "\"<>\\^`{|}".indexOf(cp) < 0) {
+                    sb.append((char) cp);
+                } else {
+                    for (byte b : new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8)) {
+                        sb.append('%').append(hex.toHexDigits(b));
+                    }
+                }
+            }
+            return URI.create(sb.toString());
+        }
     }
 
     /** 从 Content-Disposition 解析文件名:优先 filename*=UTF-8''(与前端/Rust 同口径),退回 filename="..." */

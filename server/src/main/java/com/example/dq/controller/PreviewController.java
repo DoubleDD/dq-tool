@@ -3,6 +3,7 @@ package com.example.dq.controller;
 import com.example.dq.model.ExportKind;
 import com.example.dq.service.ExportCenterService;
 import com.example.dq.service.PreviewService;
+import com.example.dq.util.FileLandings;
 import io.javalin.http.Context;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,7 +37,8 @@ public class PreviewController {
     public void export(Context ctx) throws IOException, SQLException {
         long dsId = ctx.pathParamAsClass("dsId", Long.class).get();
         String table = ctx.pathParam("table");
-        String filename = URLEncoder.encode("dq-preview-" + table + ".xlsx", StandardCharsets.UTF_8);
+        String safeTable = FileLandings.INSTANCE.sanitizeFileName(table, "table");
+        String filename = URLEncoder.encode("dq-preview-" + safeTable + ".xlsx", StandardCharsets.UTF_8);
         String db = ctx.queryParam("db");
         // 导出中心:点击即登记「生成中」,直存成功后 landed 翻成功
         exportCenterService.recordStart(ExportKind.PREVIEW_XLSX,

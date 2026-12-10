@@ -212,7 +212,7 @@ open class PostgresDialect : AbstractDialect() {
         // 只暴露普通表与分区主表;仅分区主表(relkind='p')进入递归树汇总全部叶子子分区('r')的行数与体积,
         // 普通表不进递归树避免大 schema 无谓开销,未挂子分区的空主表行数/体积兜底为 0
         val sql = "WITH RECURSIVE visible_tables AS (" +
-                "SELECT c.oid, c.relname, c.relkind, c.reltablespace FROM pg_catalog.pg_class c " +
+                "SELECT c.oid, c.relname, c.relkind, c.reltablespace, c.reltuples FROM pg_catalog.pg_class c " +
                 "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
                 "WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND NOT c.relispartition" +
                 tableNameInClause("c.relname", tableNames) +
@@ -225,14 +225,15 @@ open class PostgresDialect : AbstractDialect() {
                 "WHERE child.relispartition" +
                 "), partition_stats AS (" +
                 "SELECT pt.root_oid, " +
-                "CAST(COALESCE(SUM(s.n_live_tup), 0) AS BIGINT) AS n_live_tup, " +
+                "CAST(COALESCE(SUM(" + liveTupExpr("s.n_live_tup", "lc.reltuples") + "), 0) AS BIGINT) AS n_live_tup, " +
                 "CAST(COALESCE(SUM(pg_catalog.pg_total_relation_size(pt.relid)), 0) AS BIGINT) AS size_bytes " +
                 "FROM partition_tree pt " +
                 "LEFT JOIN pg_catalog.pg_stat_all_tables s ON s.relid = pt.relid " +
+                "LEFT JOIN pg_catalog.pg_class lc ON lc.oid = pt.relid " +
                 "WHERE pt.relkind = 'r' GROUP BY pt.root_oid" +
                 ") " +
                 "SELECT v.relname, " +
-                "CASE WHEN v.relkind = 'p' THEN COALESCE(ps.n_live_tup, 0) ELSE s.n_live_tup END, " +
+                "CASE WHEN v.relkind = 'p' THEN COALESCE(ps.n_live_tup, 0) ELSE " + liveTupExpr("s.n_live_tup", "v.reltuples") + " END, " +
                 "CASE WHEN v.relkind = 'p' THEN COALESCE(ps.size_bytes, 0) ELSE pg_catalog.pg_total_relation_size(v.oid) END, " +
                 "COALESCE(pg_catalog.obj_description(v.oid, 'pg_class'), ''), COALESCE(ts.spcname, '') " +
                 "FROM visible_tables v " +
@@ -255,10 +256,19 @@ open class PostgresDialect : AbstractDialect() {
         return tables
     }
 
+    /**
+     * 估算行数表达式:优先 pg_stat 的 n_live_tup;它为 0/缺失(统计被重置、重启、track_counts 关闭、
+     * 数据导入/恢复后未收集)时回落 pg_class.reltuples(VACUUM/ANALYZE/建索引维护,未分析过为 0 或 -1);
+     * 两者都无有效值时保持 n_live_tup 原值(可能为 NULL)
+     */
+    private fun liveTupExpr(liveTup: String, relTuples: String): String =
+        "CASE WHEN COALESCE($liveTup, 0) > 0 THEN $liveTup " +
+                "WHEN $relTuples > 0 THEN CAST($relTuples AS BIGINT) ELSE $liveTup END"
+
     private fun queryLegacyTables(conn: Connection, schema: String, tableNames: Collection<String>?): List<TableStat> {
         val tables = ArrayList<TableStat>()
         // 无 relispartition 的旧内核不支持声明式分区,维持原有普通表口径
-        val sql = "SELECT c.relname, s.n_live_tup, pg_catalog.pg_total_relation_size(c.oid), " +
+        val sql = "SELECT c.relname, " + liveTupExpr("s.n_live_tup", "c.reltuples") + ", pg_catalog.pg_total_relation_size(c.oid), " +
                 "COALESCE(pg_catalog.obj_description(c.oid, 'pg_class'), ''), COALESCE(ts.spcname, '') " +
                 "FROM pg_catalog.pg_class c " +
                 "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +

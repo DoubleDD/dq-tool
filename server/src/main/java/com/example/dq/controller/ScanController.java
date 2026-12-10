@@ -6,6 +6,7 @@ import com.example.dq.service.ExportCenterService;
 import com.example.dq.service.ExportService;
 import com.example.dq.service.ScanService;
 import com.example.dq.service.ScanWordExportService;
+import com.example.dq.util.FileLandings;
 import com.example.dq.web.Validators;
 import io.javalin.http.Context;
 import jakarta.servlet.http.HttpServletResponse;
@@ -91,7 +92,8 @@ public class ScanController {
     public void exportLatest(Context ctx) throws IOException {
         long dsId = ctx.pathParamAsClass("dsId", Long.class).get();
         String schema = ctx.pathParam("schema");
-        String filename = URLEncoder.encode("dq-scan-latest-" + schema + ".xlsx", StandardCharsets.UTF_8);
+        String safeSchema = FileLandings.INSTANCE.sanitizeFileName(schema, "schema");
+        String filename = URLEncoder.encode("dq-scan-latest-" + safeSchema + ".xlsx", StandardCharsets.UTF_8);
         exportCenterService.recordStart(ExportKind.SCAN_EXCEL,
                 "数据源 " + scanService.datasourceName(dsId) + "·" + schema + " 最新扫描结果",
                 ExportTrace.decode(filename), null, ExportTrace.fullPath(ctx));

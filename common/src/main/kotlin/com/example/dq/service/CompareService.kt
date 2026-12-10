@@ -31,6 +31,7 @@ import com.example.dq.repository.CompareAiTraceRepository
 import com.example.dq.repository.CompareRepository
 import com.example.dq.repository.TableSystemRepository
 import com.example.dq.util.ExcelCells
+import com.example.dq.util.FileLandings
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import org.apache.poi.ss.usermodel.CellStyle
@@ -1485,19 +1486,19 @@ class CompareService(
         val job = repo.getJob(id) ?: throw IllegalArgumentException("比对任务不存在: $id")
         Files.createDirectories(dir)
         val name = exportFileNameOf(id, job.name)
-        val target = dir.resolve(name)
         val tmp = dir.resolve("$name.${UUID.randomUUID().toString().substring(0, 8)}.part")
         try {
             Files.newOutputStream(tmp).use { out -> exportDiff(id, out) }
             val checksum = sha256(tmp)
-            // 任务改名后旧名文件已无人引用,清掉避免堆积;先删旧再覆盖新,任一步失败都还留有一份完整件
-            val old = job.exportFile?.takeIf { it != name }
-            if (old != null) Files.deleteIfExists(dir.resolve(old))
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
-            repo.updateExport(id, name, checksum)
-            exportChecksumCache.remove(target.toAbsolutePath().toString())
-            log.info("比对报告导出完成: taskId={}, 文件={}({} bytes)", id, target, Files.size(target))
-            return ExportFileResult(target.toAbsolutePath().toString(), name, Files.size(target), checksum)
+            // 任务改名或上次编号顺延后旧名文件已无人引用,尝试清掉避免堆积(旧件正被 Excel 打开占用时静默跳过,不阻断本次导出)
+            val landed = FileLandings.moveWithFallback(tmp, dir, name)
+            val actualName = landed.fileName.toString()
+            val old = job.exportFile?.takeIf { it != actualName }
+            if (old != null) runCatching { Files.deleteIfExists(dir.resolve(old)) }
+            repo.updateExport(id, actualName, checksum)
+            exportChecksumCache.remove(landed.toAbsolutePath().toString())
+            log.info("比对报告导出完成: taskId={}, 文件={}({} bytes)", id, landed, Files.size(landed))
+            return ExportFileResult(landed.toAbsolutePath().toString(), actualName, Files.size(landed), checksum)
         } catch (e: Exception) {
             Files.deleteIfExists(tmp)
             throw e

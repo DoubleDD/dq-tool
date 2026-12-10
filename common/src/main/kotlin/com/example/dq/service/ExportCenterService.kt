@@ -4,6 +4,7 @@ import com.example.dq.model.ExportCenterItem
 import com.example.dq.model.ExportCenterPage
 import com.example.dq.model.ExportKind
 import com.example.dq.repository.ExportRecordRepository
+import com.example.dq.util.FileLandings
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -53,17 +54,19 @@ class ExportCenterService(
         }
     }
 
-    /** 统一直存(downloadFile)成功后的终态:按文件名找最新 RUNNING 记录,
-     * 回填 rel_path + 实测大小 + SHA-256 + SUCCESS */
+    /** 统一直存(downloadFile)成功后的终态:按文件名(若原同名文件被 Excel/WPS 占用自动顺延为 `xxx (1).xlsx`,
+     * 回退原文件名匹配)找最新 RUNNING 记录,回填实际文件名 + rel_path + 实测大小 + SHA-256 + SUCCESS */
     fun landed(fileName: String) {
         val name = fileName.trim()
         if (name.isEmpty() || name.contains('/') || name.contains('\\')) return
         try {
-            val id = repo.findLatestRunningByFileName(name) ?: return
+            val id = repo.findLatestRunningByFileName(name)
+                ?: FileLandings.stripNumberedSuffix(name)?.let { repo.findLatestRunningByFileName(it) }
+                ?: return
             val abs = dataDir?.resolve("exports")?.resolve(name)
             val size = abs?.let { if (Files.isRegularFile(it)) Files.size(it) else null }
             val checksum = abs?.let { if (Files.isRegularFile(it)) sha256(it) else null }
-            repo.updateLanded(id, "exports/$name", size, checksum)
+            repo.updateLanded(id, name, "exports/$name", size, checksum)
             log.info("导出中心回填: file={}, relPath=exports/{}, size={}, sha256={}", name, name, size, checksum)
             purgeOverwritten("exports/$name", id)
         } catch (e: Exception) {

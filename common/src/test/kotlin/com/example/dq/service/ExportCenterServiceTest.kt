@@ -164,6 +164,19 @@ class ExportCenterServiceTest {
         assertEquals(1, env.service.list(null, "dq-scan-1", null, null, 1, 20).total)
         // 不同名的记录不受影响
         assertEquals(2, env.service.list(null, null, null, null, 1, 20).total)
+
+        // 原文件被 Excel 占用而顺延为 `xxx (1).xlsx` 时:landed 仍能匹配原 RUNNING 登记、更新实际文件名且保留旧记录
+        env.service.recordStart(ExportKind.SCAN_EXCEL, "扫描任务 #1 结果", "dq-scan-1.xlsx",
+            path = "/api/scans/1/export")
+        Files.write(env.dataDir.resolve("exports/dq-scan-1 (1).xlsx"), ByteArray(33))
+        env.service.landed("dq-scan-1 (1).xlsx")
+        val scan1Items = env.service.list(null, "dq-scan-1", null, null, 1, 20).items
+        assertEquals(2, scan1Items.size)
+        assertEquals("dq-scan-1 (1).xlsx", scan1Items[0].fileName)
+        assertEquals("exports/dq-scan-1 (1).xlsx", scan1Items[0].relPath)
+        assertEquals(33L, scan1Items[0].fileSize)
+        assertEquals("SUCCESS", scan1Items[0].status)
+        assertEquals("exports/dq-scan-1.xlsx", scan1Items[1].relPath)
     }
 
     @Test

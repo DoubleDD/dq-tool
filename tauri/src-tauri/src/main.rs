@@ -461,7 +461,13 @@ async fn save_report_as(app: tauri::AppHandle, name: String, source_name: String
         return Ok(false);
     };
     let target = target.into_path().map_err(|e| e.to_string())?;
-    std::fs::copy(&src, &target).map_err(|e| format!("保存失败:{e}"))?;
+    std::fs::copy(&src, &target).map_err(|e| {
+        if is_file_locked_or_denied(&e) {
+            format!("保存失败:目标文件可能正被 Word/WPS 等程序占用或无写入权限,请关闭已打开的同名文件或换个名称重试({e})")
+        } else {
+            format!("保存失败:{e}")
+        }
+    })?;
     eprintln!("[dq-tool-tauri] 报告另存为:{} -> {}", src.display(), target.display());
     Ok(true)
 }
@@ -501,38 +507,150 @@ async fn save_download(
         let body = resp.body_mut().read_to_string().unwrap_or_default();
         return Err(format!("下载失败:HTTP {} {}", resp.status(), body.trim()));
     }
-    // 解码后的文件名理论上都是后端生成的 basename,仍防一手路径分隔符
+    // 解码后的文件名清洗各平台非法字符与 Windows 尾随空格/句点
     let name = resp
         .headers()
         .get("Content-Disposition")
         .and_then(|v| v.to_str().ok())
         .and_then(parse_cd_filename)
         .unwrap_or_else(|| "download".to_string());
-    let name = name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("download")
-        .to_string();
+    let name = sanitize_filename(&name);
 
     let dir = data_dir().join("exports");
-    let target = dir.join(&name);
-    let tmp = dir.join(format!("{name}.part"));
-    let display = target.display().to_string();
-    tauri::async_runtime::spawn_blocking(move || {
+    let mut rand_suffix = [0u8; 4];
+    let _ = getrandom::fill(&mut rand_suffix);
+    let suffix: String = rand_suffix.iter().map(|b| format!("{b:02x}")).collect();
+    let tmp = dir.join(format!("{name}.{suffix}.part"));
+    let landed = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败:{e}"))?;
-        let mut file = std::fs::File::create(&tmp).map_err(|e| format!("创建文件失败:{e}"))?;
-        // 流式读写:大 Excel 不经内存,也不走 IPC;失败清掉半成品,成功才 rename 成正式名
-        if let Err(e) = std::io::copy(&mut resp.body_mut().as_reader(), &mut file) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(format!("写入文件失败:{e}"));
+        // 写句柄必须在 rename / remove_file 前显式关闭(Windows 下 exFAT/杀软过滤驱动对未关句柄的 rename 返回 os error 5)
+        {
+            let mut file = std::fs::File::create(&tmp).map_err(|e| format!("创建文件失败:{e}"))?;
+            if let Err(e) = std::io::copy(&mut resp.body_mut().as_reader(), &mut file) {
+                drop(file);
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("写入文件失败:{e}"));
+            }
+            let _ = file.flush();
         }
-        std::fs::rename(&tmp, &target).map_err(|e| format!("保存失败:{e}"))?;
-        Ok::<_, String>(())
+        move_with_fallback(&tmp, &dir, &name)
     })
     .await
     .map_err(|e| e.to_string())??;
+    let display = landed.display().to_string();
     eprintln!("[dq-tool-tauri] 下载直存:{path} -> {display}");
     Ok(display)
+}
+
+/// Windows 文件占用/拒绝访问判定(5=ERROR_ACCESS_DENIED, 32=ERROR_SHARING_VIOLATION, 33=ERROR_LOCK_VIOLATION)
+fn is_file_locked_or_denied(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied
+        || matches!(e.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// 文件名清洗:剥离路径分隔符,替换跨平台非法字符与控制字符,去掉 Windows 禁止的尾随句点/空格
+fn sanitize_filename(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = base
+        .chars()
+        .map(|c| {
+            if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_end_matches(['.', ' ']);
+    if trimmed.is_empty() {
+        "download".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// 将已关闭的临时文件原子移入目标文件名:
+/// - 目标不存在时短暂重试(兜底 Windows 杀软在 CloseHandle 瞬间扫描 .part 引发的瞬时 os error 5/32);
+/// - 目标已存在且仍报拒绝访问/共享冲突(常见于上次导出的 Excel/Word 正被 Excel/WPS 打开独占锁定)时,
+///   自动顺延为 `文件名 (1).xlsx`、`文件名 (2).xlsx`,避免覆盖被锁文件报错;失败必清 .part。
+fn move_with_fallback(
+    tmp: &std::path::Path,
+    dir: &std::path::Path,
+    clean_name: &str,
+) -> Result<PathBuf, String> {
+    let target = dir.join(clean_name);
+    let result = if !target.exists() {
+        rename_with_retry(tmp, &target).map(|()| target)
+    } else {
+        match std::fs::rename(tmp, &target) {
+            Ok(()) => Ok(target),
+            Err(e) if is_file_locked_or_denied(&e) => {
+                std::thread::sleep(Duration::from_millis(80));
+                match std::fs::rename(tmp, &target) {
+                    Ok(()) => Ok(target),
+                    Err(e2) if is_file_locked_or_denied(&e2) => {
+                        move_to_numbered(tmp, dir, clean_name)
+                    }
+                    Err(e2) => Err(format!("保存失败:{e2}")),
+                }
+            }
+            Err(e) => Err(format!("保存失败:{e}")),
+        }
+    };
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
+}
+
+fn rename_with_retry(tmp: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    const DELAYS_MS: [u64; 4] = [50, 100, 150, 200];
+    let mut last_err = None;
+    for (i, delay) in DELAYS_MS.iter().copied().chain(std::iter::once(0)).enumerate() {
+        match std::fs::rename(tmp, target) {
+            Ok(()) => return Ok(()),
+            Err(e) if i < DELAYS_MS.len() && is_file_locked_or_denied(&e) => {
+                last_err = Some(e);
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            Err(e) => return Err(format!("保存失败:{e}")),
+        }
+    }
+    Err(format!("保存失败:{}", last_err.unwrap()))
+}
+
+fn move_to_numbered(
+    tmp: &std::path::Path,
+    dir: &std::path::Path,
+    clean_name: &str,
+) -> Result<PathBuf, String> {
+    let (stem, ext) = match clean_name.rfind('.') {
+        Some(dot) if dot > 0 && dot + 1 < clean_name.len() => {
+            (&clean_name[..dot], &clean_name[dot..])
+        }
+        _ => (clean_name, ""),
+    };
+    let mut last_err = None;
+    for i in 1..=999 {
+        let candidate = dir.join(format!("{stem} ({i}){ext}"));
+        if candidate.exists() {
+            match std::fs::rename(tmp, &candidate) {
+                Ok(()) => return Ok(candidate),
+                Err(e) if is_file_locked_or_denied(&e) => {
+                    last_err = Some(e);
+                    continue;
+                }
+                Err(e) => return Err(format!("保存失败:{e}")),
+            }
+        }
+        rename_with_retry(tmp, &candidate)?;
+        return Ok(candidate);
+    }
+    Err(format!(
+        "保存失败:同名导出文件均被占用,请关闭已打开的导出文件后重试({})",
+        last_err.map(|e| e.to_string()).unwrap_or_default()
+    ))
 }
 
 /// 系统设置「手动选择升级包」:离线安装业务层更新包(business zip + 同目录 .zip.sig 验签)。
@@ -563,12 +681,25 @@ async fn manual_business_update(
     serde_json::to_value(outcome).map_err(|e| e.to_string())
 }
 
-/// 从 Content-Disposition 解析文件名:后端统一 `attachment; filename*=UTF-8''<percent-encoded>`
+/// 从 Content-Disposition 解析文件名:优先 `filename*=UTF-8''<percent-encoded>`,退回 `filename="..."`
 fn parse_cd_filename(header: &str) -> Option<String> {
-    let marker = "filename*=UTF-8''";
-    let idx = header.find(marker)?;
-    let encoded = header[idx + marker.len()..].trim().trim_matches('"');
-    percent_decode(encoded)
+    let lower = header.to_ascii_lowercase();
+    let marker = "filename*=utf-8''";
+    if let Some(idx) = lower.find(marker) {
+        let rest = header[idx + marker.len()..].trim();
+        let rest = rest.split(';').next().unwrap_or(rest).trim().trim_matches('"');
+        if let Some(decoded) = percent_decode(rest) {
+            return Some(decoded);
+        }
+    }
+    let q_marker = "filename=\"";
+    if let Some(idx) = lower.find(q_marker) {
+        let rest = &header[idx + q_marker.len()..];
+        if let Some(end) = rest.find('"') {
+            return Some(rest[..end].to_string());
+        }
+    }
+    None
 }
 
 /// 最小 percent 解码(UTF-8,'+' 按 form 编码还原为空格),避免为此单引一个 crate

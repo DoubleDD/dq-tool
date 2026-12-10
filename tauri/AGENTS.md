@@ -107,15 +107,10 @@ scripts\package-tauri-win-portable.bat # Windows 绿色免安装 zip(--no-bundle
   猜文件名**——后端产物命名是「数据源名-数据调研报告-任务id.docx」,2026-08 曾因猜错名字导致
   Windows 另存为必报「报告文件不存在或已被移动」;不引 HTTP client / fs 插件;前端检测
   `__TAURI_INTERNALS__` 存在才显示「另存为」,浏览器环境显示「下载」
-  `save_download(path)` —— 通用下载「直存数据目录」(数据源/标记 JSON、扫描 Excel 等流式导出接口):
-  产物不落盘,Rust 侧自己 `ureq` GET `http://127.0.0.1:<port><path>`(端口从托管状态读,含避让回填;请求带 `X-Dq-Token` 头),
-  文件名取后端 `Content-Disposition`(filename*=UTF-8'',不猜命名),`std::io::copy` 流式写盘到
-  `<数据目录>/exports/`(大文件不经内存/IPC;先写 `<name>.part` 再 rename,失败清半成品);
-  **不弹原生保存框**——保存框要等响应头,即后端把整份导出生成完才写出首字节,先弹框的体感是
-  「等半天才弹」;直存后返回绝对路径,前端弹常驻「正在导出」+ 完成通知可点击打开文件
-  (POST /api/system/open,后端 `SystemOpen.openDefault` 调系统默认关联程序,路径限数据目录内)。
-  **ureq 是唯一 HTTP client**(阻塞式,不引 async runtime),仅为本命令引入;
-  前端统一封装在 web `utils/download.js` 的 `downloadFile(apiPath)`,非 tauri 环境回退 Blob + a[download]
+  `save_download(path)` —— 通用下载「直存数据目录」(保留兼容命令;2026-12 起前端 `utils/download.js` 已统一收口到后端 `POST /api/system/save-download` 以便随业务层包热修):
+  Rust 侧 `ureq` GET `http://127.0.0.1:<port><path>`(端口从托管状态读,含避让回填;请求带 `X-Dq-Token` 头),
+  文件名取后端 `Content-Disposition`(清洗非法字符),`std::io::copy` 流式写盘到 `<数据目录>/exports/<name>.<随机>.part`,
+  **先关闭写句柄再 rename**(同名目标正被 Excel/WPS 占用报 `os error 5` 时自动顺延为 `文件名 (1).xlsx`,失败清半成品)
   `manual_business_update()` —— 系统设置「选择升级包」手动离线业务升级(网络不通自动通道时用):
   用户选本地整包(`-business-bundle.zip`,内含业务 zip + `.zip.sig`,解包后自行验签;
   兼容旧形态裸业务 zip + 同目录同名 `.zip.sig`),Rust 侧串联文件选择框 →

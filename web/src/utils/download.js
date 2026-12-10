@@ -6,28 +6,27 @@ import { isTauriEnv } from '../api/base'
 export const isTauri = isTauriEnv()
 
 /**
- * 通用下载:两种形态同一手感——「直存 <数据目录>/exports/ + 完成后通知(手动打开文件/文件夹)」。
- * 桌面端(Tauri)由 Rust `save_download` 命令 GET 本地后端流式接口写盘;浏览器 / jpackage --app
- * 由后端 `POST /api/system/save-download` 自调目标导出接口写盘(与 Tauri 里 Rust 同一角色,
- * 全部流式导出端点零改动)。文件名统一以后端 Content-Disposition 为准;后端生成整份导出才写出
- * 首字节,等待期间弹常驻「正在导出」。
+ * 通用下载:全形态统一走后端 `POST /api/system/save-download` 自调目标导出接口直存 `<数据目录>/exports/`
+ * + 完成后通知(手动打开文件/文件夹)。
+ * 之前 Tauri 分支走壳内 Rust `save_download`,存在两处问题:① 壳未先关闭 `.part` 写句柄且同名文件被
+ * Excel/WPS 占用时 Windows `MoveFileExW` 报 `保存失败:拒绝访问。 (os error 5)`;② 三层分发下业务包
+ * (`-business-bundle.zip` / `business-latest.json`)不更新壳 exe,缺陷无法随业务层热修。
+ * 统一收口到后端同机回环流式写盘(timeout: 0 不限时,不经浏览器内存/IPC;Tauri 与后端共享同一
+ * `-Ddq.data-dir`),全部流式导出端点零改动。
  * @param {string} apiPath 完整接口路径(含 query),如 `/api/scans/1/export?cols=`
  */
 export async function downloadFile(apiPath) {
   let loading = null
   try {
     loading = await ElMessage.info('正在导出,请稍候…', { duration: 0 })
-    const saved = isTauri
-      ? await window.__TAURI_INTERNALS__.invoke('save_download', { path: apiPath })
-      : (await request.post('/system/save-download', { path: apiPath })).path
+    const { path: saved } = await request.post('/system/save-download', { path: apiPath }, { timeout: 0 })
     notifyExportSaved(saved)
     // 导出中心(push 模型):统一直存成功后回填登记记录的 rel_path + 实测大小(按文件名关联最新登记)
     exportLanded(saved.split(/[\\/]/).pop()).catch(() => { })
   } catch (e) {
-    // 导出中心:点击时已登记「生成中」,失败按路径翻 FAILED(错误提示仍由拦截器/Tauri 分支负责)
-    exportFailed(apiPath, String(e?.message ?? e).slice(0, 200)).catch(() => { })
-    // 浏览器形态 HTTP 错误已由 axios 拦截器统一弹提示;Tauri 的 invoke 错误在这里兜底
-    if (isTauri) ElMessage.error(String(e))
+    // 导出中心:点击时已登记「生成中」,失败按路径翻 FAILED(错误提示已由 axios 响应拦截器统一弹出)
+    const msg = e?.response?.data?.message || e?.message || String(e)
+    exportFailed(apiPath, String(msg).slice(0, 200)).catch(() => { })
   } finally {
     loading?.close?.()
   }

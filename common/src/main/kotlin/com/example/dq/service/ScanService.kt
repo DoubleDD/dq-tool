@@ -183,7 +183,7 @@ class ScanService(
                 } else {
                     dialect.planChunks(
                         conn, job.schemaName, tableName,
-                        chunkKey, table.estRows ?: 0,
+                        chunkKey, effectiveEstRows(table.estRows, table.sizeBytes),
                         settings.chunksPerTable
                     )
                 }
@@ -513,7 +513,25 @@ class ScanService(
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** 估算行数缺失(null/0)但表体积不小于此值时,按体积反推行数用于分段,避免大表被当小表整表一条 SQL */
+        const val EST_FALLBACK_MIN_BYTES = 128L * 1024 * 1024
+
+        /** 反推行数用的经验行宽(含索引的 pg_total_relation_size 口径,偏保守) */
+        const val EST_FALLBACK_ROW_BYTES = 100L
+
+        /**
+         * 分段规划用的有效估算行数:统计信息的估算行数为空/0 而表体积不小时(统计未收集/被重置),
+         * 按 体积 ÷ 经验行宽 反推,使分段仍然生效;体积也很小或未知时返回原值(0 = 不分段)
+         */
+        fun effectiveEstRows(estRows: Long?, sizeBytes: Long?): Long {
+            if (estRows != null && estRows > 0) return estRows
+            if (sizeBytes != null && sizeBytes >= EST_FALLBACK_MIN_BYTES) {
+                return sizeBytes / EST_FALLBACK_ROW_BYTES
+            }
+            return 0L
+        }
+
         val log = LoggerFactory.getLogger(ScanService::class.java)
 
         /**

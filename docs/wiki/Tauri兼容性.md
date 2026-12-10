@@ -42,6 +42,7 @@
 | A8 | 数据目录三态口径不一致会读错库 | 中 | 已规避(`-Ddq.data-dir` 三态) | Tauri 安装版/绿色版 |
 | A9 | 常驻 + 单实例模型下调试跑到旧 jar | 低 | 已规避(操作约定) | Tauri 开发态 |
 | A10 | 导出中心「打开目录/打开文件」在 Windows 打开了「此电脑」(像 C 盘)而非数据目录 | 中 | **已修复**(2026-09-22) | 全形态(Windows) |
+| A11 | Windows 下导出报「保存失败:拒绝访问。 (os error 5)」(句柄未先关 / 同名文件被 Excel·WPS 占用) | 高 | **已修复**(2026-12-07) | Tauri / 全形态(Windows) |
 | B1 | 应用内自动更新拿不到新版本(`latest.json` 未生成) | 高 | **已修复**(2026-09-17) | Tauri 安装版 |
 | B2 | Windows 安装版启动失败完全静默(无窗口/无日志/无提示) | 中 | **已修复**(2026-09-17) | Tauri 安装版 |
 | C1 | 三平台真机 `Origin`/CORS/SSE 未实测回填(T14) | 中 | **待验证** | Tauri 全平台 |
@@ -181,6 +182,21 @@ Rust 用 `TcpListener::bind(127.0.0.1:0)` 取空闲端口后释放传给 `--serv
 
 **回归**:Windows 真机把绿色版解压到带空格/较深的目录,导出一次后点「打开目录」,
 确认打开的是 `<exe>\data\exports\` 且选中文件。
+
+### A11. Windows 下导出报「保存失败:拒绝访问。 (os error 5)」(已修复,2026-12-07)
+
+**现象**:Tauri(Windows)在表列表等页面点击「导出」弹失败通知 `保存失败:拒绝访问。 (os error 5)`。
+
+**根因与判据**:报错前缀 `保存失败:` 唯一对应 `main.rs` `save_download` 末尾 `std::fs::rename(&tmp, &target)`(前置创建目录/写 `.part` 均已成功)。Windows 下触发 `ERROR_ACCESS_DENIED (5)` 有两类现场原因:
+1. Rust `save_download` 原先未在 `rename` 前关闭 `.part` 写句柄(`File` 仍在作用域内),在 exFAT/移动盘或国产杀软/EDR 文件过滤驱动下 `MoveFileExW` 直接被拒;
+2. 同步导出均为固定文件名(如 `表列表-xxx.xlsx`、`dq-scan-latest-xxx.xlsx`),用户前一次点「打开文件」后 Excel/WPS 独占持锁未关,再次导出覆盖同名文件时 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` 必返 `os error 5`(Java `Files.move(..., REPLACE_EXISTING)` 同样抛 `AccessDeniedException`)。
+此外三层分发下日常更新(`-business-bundle.zip` / `business-latest.json`)只换业务层不换 `dq-tool.exe`,前端若直调壳内 IPC 则无法随业务包热修。
+
+**处置**:
+1. `web/src/utils/download.js` 的 `downloadFile` 全形态统一收口到后端 `POST /api/system/save-download`(`timeout: 0`,Tauri 与后端共用同一 `-Ddq.data-dir`),支持随业务层更新热修;
+2. 服务端新增 `FileLandings.moveWithFallback`(`SystemController.saveDownload` 与 `CompareService.exportToFile` 共用)及 Rust `save_download` 同步修复:先关写句柄再 rename,瞬时占用短暂重试,目标已存在且被 Excel/WPS 锁定时自动顺延为 `文件名 (1).xlsx`,失败兜底清理 `.part`;`ExportCenterService.landed` 支持顺延编号回退匹配原 RUNNING 记录并回填实际文件名。
+
+**回归**:Windows 下导出 Excel 并点「打开文件」保持 Excel/WPS 不关,回到页面再次点同一导出,确认成功导出为 `(1).xlsx` 且导出中心状态为成功。
 
 ---
 

@@ -32,10 +32,10 @@ class ExportRecordRepository(private val jdbc: Jdbc) {
         jdbc.queryOne("SELECT id FROM export_record WHERE params_json=? ORDER BY id DESC LIMIT 1",
             paramsJson) { rs -> rs.getLong(1) }
 
-    /** 落盘成功终态:回填 rel_path + 实测大小 + SHA-256 + SUCCESS */
-    fun updateLanded(id: Long, relPath: String, fileSize: Long?, checksum: String?) {
-        jdbc.update("UPDATE export_record SET rel_path=?, file_size=?, checksum=?, status='SUCCESS' WHERE id=?",
-            relPath, fileSize, checksum, id)
+    /** 落盘成功终态:回填实际文件名(原文件被占用自动顺延编号时更新为实际落盘名)+ rel_path + 实测大小 + SHA-256 + SUCCESS */
+    fun updateLanded(id: Long, fileName: String, relPath: String, fileSize: Long?, checksum: String?) {
+        jdbc.update("UPDATE export_record SET file_name=?, rel_path=?, file_size=?, checksum=?, status='SUCCESS' WHERE id=?",
+            fileName, relPath, fileSize, checksum, id)
     }
 
     /** 终态更新:成功(补文件名/路径/大小/校验和)或失败(带 error);缺省字段不动已填值 */
