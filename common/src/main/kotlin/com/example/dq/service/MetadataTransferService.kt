@@ -320,9 +320,10 @@ class MetadataTransferService(
     }
 
     /**
-     * 多库方言(SQL Server/Kingbase)库清单槽位污染清理(V61 迁移同判定):
+     * 多库方言(SQL Server/Kingbase)库清单槽位污染清理(与运行期自愈同判定):
      * meta_database 的 db_name='' 是数据源级库清单,多库方言的 schema 清单永远按真实库名缓存,
-     * 该槽位存在 SCHEMA 标记即说明行已被 schema 名覆盖,删行与标记后下次访问回源重建;
+     * 该槽位存在 SCHEMA 标记即说明行已被 schema 名覆盖,删行并同步移除 DATABASE/SCHEMA 标记
+     * (DATABASE 标记下无行时一并清理,避免留下「已缓存但为空」导致下次不回源);
      * 单库方言该槽位的 SCHEMA 标记合法(库清单与 schema 清单本就是同一批行),不动
      */
     private fun purgeMultiDbSchemaSlotIfPolluted(datasourceId: Long) {
@@ -333,6 +334,13 @@ class MetadataTransferService(
                 conn.prepareStatement(
                     "DELETE FROM meta_database WHERE datasource_id=? AND db_name='' AND EXISTS (" +
                             "SELECT 1 FROM meta_cache_flag f WHERE f.datasource_id=? AND f.db_name='' AND f.kind='SCHEMA')"
+                ).use { ps ->
+                    ps.setLong(1, datasourceId); ps.setLong(2, datasourceId)
+                    ps.executeUpdate()
+                }
+                conn.prepareStatement(
+                    "DELETE FROM meta_cache_flag WHERE datasource_id=? AND db_name='' AND kind='DATABASE' AND NOT EXISTS (" +
+                            "SELECT 1 FROM meta_database m WHERE m.datasource_id=? AND m.db_name='')"
                 ).use { ps ->
                     ps.setLong(1, datasourceId); ps.setLong(2, datasourceId)
                     ps.executeUpdate()

@@ -51,6 +51,8 @@ class MetaReadCachingDialect(private val delegate: DbDialect) : DbDialect by del
     override fun listSchemas(conn: Connection): List<String> =
         delegate.listSchemas(conn).also { names ->
             backfill(conn) { ctx ->
+                // 多库方言的 db_name='' 槽位专存数据源级库清单(KIND_DATABASE),严禁用 schema 名覆盖
+                if (delegate.supportsMultiDatabase() && ctx.dbName.isEmpty()) return@backfill
                 if (!ctx.metaCache.isSchemaListReady(ctx.datasourceId, ctx.dbName)) {
                     ctx.metaCache.replaceSchemasAsync(ctx.datasourceId, ctx.dbName, names)
                 }

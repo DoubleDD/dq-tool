@@ -265,10 +265,13 @@ class DataSourceService(
         val dialect = dialectFactory.get(get(datasourceId).dbType!!)
         val db = if (dialect.supportsMultiDatabase()) resolveDatabase(datasourceId, database) else null
         val raw = pools.computeIfAbsent("$datasourceId|${db ?: ""}") { createPool(datasourceId, db) }.connection
+        // 建默认池后 defaultCatalogs 才就绪,重取目标库写入 MetaReadContext,避免首次建池时 dbName 落空("")
+        // 触发 MetaReadCachingDialect.listSchemas 把 schema 名写进多库方言的库清单槽位(meta_database db_name='')
+        val resolvedDb = if (dialect.supportsMultiDatabase()) resolveDatabase(datasourceId, database) else null
         // 出口统一包 SQL 日志代理:业务库全部 execute 打日志(独立 logger com.example.dq.sql);
         // 同时随连接携带元数据读上下文,方言层拦截器(MetaReadCachingDialect)据此把读到的
         // 库/schema/表/字段/索引等元数据兜底回填 meta_* 缓存(粒度未缓存才写,火忘异步)
-        val conn = SqlLogConnection.wrap(raw, MetaReadContext(datasourceId, db ?: "", metaCacheRepo))
+        val conn = SqlLogConnection.wrap(raw, MetaReadContext(datasourceId, resolvedDb ?: "", metaCacheRepo))
         if (db != null) {
             dialect.useDatabase(conn, db)
         }
@@ -314,9 +317,9 @@ class DataSourceService(
         // 记入会让 resolveDatabase 的「默认库」随建池顺序漂移
         try {
             ds.connection.use { conn ->
-                // 部分驱动(如 Oracle)没有 catalog 概念,getCatalog() 返回 null,而 CHM 不允许 null 值
+                // 部分驱动(如 Oracle)没有 catalog 概念,getCatalog() 返回 null/空白,不写入 defaultCatalogs
                 val catalog = if (database.isNullOrBlank()) conn.catalog else null
-                if (catalog != null) {
+                if (!catalog.isNullOrBlank()) {
                     defaultCatalogs[datasourceId] = catalog
                 }
             }

@@ -249,8 +249,9 @@ class ServiceEnv(val config: AppConfig) {
      * 从构造函数移出(原 init 块):server 绑定端口、打开窗口后再调用,避免首页等待初始化完成。
      */
     fun initDatabase() {
-        SchemaInit.run(dataSource)
-        SchemaInit.run(aiUsageDataSource, "db/migration-aiusage")
+        val backupDir = config.dataDir.resolve("backups")
+        SchemaInit.run(dataSource, "db/migration", backupDir, "dqconfig")
+        SchemaInit.run(aiUsageDataSource, "db/migration-aiusage", backupDir, "dqaiusage")
         // 老版本 AI 用量流水在主库,一次性搬迁到独立库(新库非空即跳过)
         aiUsageRepo.migrateLegacyIfEmpty(jdbc, scanLabelResolver)
         InterruptRecovery(scanService).recover()

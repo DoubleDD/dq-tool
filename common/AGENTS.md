@@ -122,6 +122,7 @@ src/test/kotlin/           方言/分段/级联删除/标记(TagRepository/TagSe
 - **快速路径(2026-08 启动优化)**:迁移脚本随软件版本固定,`SchemaInit.run` 先查 `flyway_schema_history`
   最新成功版本并与 classpath 扫描出的最大脚本版本比较,已是最新(≥)直接跳过 Flyway(实测省 ~0.8s 启动);
   无 history 表(新库/老库)、脚本扫描失败等一切异常都回落执行 Flyway,宁慢勿错。返回 Boolean 表示是否实际执行
+- **迁移前自动备份(2026-12)**:存量文件库(`dqconfig` / `dqaiusage`)每次实际执行新版本迁移前,`SchemaInit.run` 通过 H2 在线热备 `BACKUP TO` 原子写出 `<dataDir>/backups/<db>-v<旧>-to-v<新>-<时间>.zip`,每库独立保留最近 2 个版本备份(同版本重试复用原干净快照,备份异常只记日志不阻断启动)
 
 ## 构建与测试
 

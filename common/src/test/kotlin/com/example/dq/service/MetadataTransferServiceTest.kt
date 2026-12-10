@@ -411,4 +411,33 @@ class MetadataTransferServiceTest {
         val updatedAt = jdbc.queryOne("SELECT updated_at FROM meta_table") { it.getTimestamp(1) }
         assertNotNull(updatedAt)
     }
+
+    @Test
+    fun `导入多库方言污染缓存时同步清理空槽位行与DATABASE及SCHEMA标记`() {
+        val json = """
+            {"app":"dq-tool-metadata","version":1,"exportedAt":"t","items":[
+              {"datasource":{"name":"辽宁数字水利平台","jdbcUrl":"jdbc:kingbase8://10.0.0.1:54321/test","username":"u",
+               "passwordEnc":"${TransferCrypto.encrypt("p")}","rowThreshold":null,"sizeThresholdBytes":null},
+               "databases":[
+                 {"datasource_id":1,"db_name":"","name":"dbo","ordinal":0},
+                 {"datasource_id":1,"db_name":"","name":"ebi","ordinal":1},
+                 {"datasource_id":1,"db_name":"test","name":"ebi","ordinal":0}
+               ],
+               "cacheFlags":[
+                 {"datasource_id":1,"db_name":"","schema_name":"","table_name":"","kind":"DATABASE"},
+                 {"datasource_id":1,"db_name":"","schema_name":"","table_name":"","kind":"SCHEMA"},
+                 {"datasource_id":1,"db_name":"test","schema_name":"","table_name":"","kind":"SCHEMA"}
+               ]}
+            ]}
+        """.trimIndent()
+        val result = service.importJson(ByteArrayInputStream(json.toByteArray()))
+        assertEquals(1, result.imported.size, result.failed.toString())
+        val dsId = dsRepo.findAll().single().id!!
+        val metaCache = MetaCacheRepository(jdbc)
+        assertTrue(metaCache.listNames(dsId, "").isEmpty(), "污染的 db_name='' 行应被清理")
+        assertEquals(false, metaCache.isDatabaseListReady(dsId), "DATABASE 标记应同步清理,促使下次访问回源重建")
+        assertEquals(false, metaCache.isSchemaListReady(dsId, ""))
+        assertEquals(listOf("ebi"), metaCache.listNames(dsId, "test"))
+        assertTrue(metaCache.isSchemaListReady(dsId, "test"))
+    }
 }

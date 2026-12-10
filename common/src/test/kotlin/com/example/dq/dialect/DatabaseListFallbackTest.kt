@@ -34,9 +34,24 @@ class DatabaseListFallbackTest {
         val url = "jdbc:h2:mem:dbmulti-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1"
         DriverManager.getConnection(url).use { conn ->
             val dialect = object : MySqlDialect() {
+                override fun supportsMultiDatabase(): Boolean = true
                 override fun listDatabases(conn: Connection): List<String> = listOf("db_a", "db_b")
             }
             assertEquals(listOf("db_a", "db_b"), dialect.listDatabasesOrSchemas(conn))
+        }
+    }
+
+    @Test
+    fun `多库方言 database 为空时也不回落到 schema`() {
+        val url = "jdbc:h2:mem:dbmulti-empty-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1"
+        DriverManager.getConnection(url).use { conn ->
+            conn.createStatement().use { st -> st.execute("CREATE TABLE t_demo (id INT)") }
+            val dialect = object : MySqlDialect() {
+                override fun supportsMultiDatabase(): Boolean = true
+                override fun listDatabases(conn: Connection): List<String> = emptyList()
+            }
+            assertTrue(dialect.listSchemas(conn).isNotEmpty(), "前提:连接本身存在 schema")
+            assertTrue(dialect.listDatabasesOrSchemas(conn).isEmpty(), "多库方言绝不能把 schema 名当库名返出")
         }
     }
 }

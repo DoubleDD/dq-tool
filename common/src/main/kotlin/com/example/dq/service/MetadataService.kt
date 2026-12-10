@@ -57,18 +57,27 @@ class MetadataService(
     fun listDatabases(datasourceId: Long, unfiltered: Boolean = false, refresh: Boolean = false): List<String> {
         val ds = dataSourceService.get(datasourceId)
         val dialect = dialectOf(ds)
+        val multiDb = dialect.supportsMultiDatabase()
         val cacheReady = metaCacheRepo.isDatabaseListReady(datasourceId)
-        val all = if (!refresh && cacheReady) {
-            metaCacheRepo.listNames(datasourceId, "")
+        val cached = if (cacheReady) metaCacheRepo.listNames(datasourceId, "") else null
+        // 多库方言运行期自愈判定(不依赖离线 DELETE 迁移):
+        // 1) db_name='' 存在 SCHEMA 标记 → 历史 bug 把 schema 名写进了库清单槽位;
+        // 2) DATABASE 标记就绪但行数为 0 → V61 清理漏删 DATABASE 标记或异常写空。
+        // 两种脏态均视为缓存不可信:跳过缓存直接回源重建真实库清单并原子清掉非法 SCHEMA 标记;
+        // 若此时业务库不可达,hasCache=false 会自然降级走 databasesFromLocalStats 本地沉淀推导(绝不返回脏 schema 名)
+        val polluted = multiDb && metaCacheRepo.isSchemaListReady(datasourceId, "")
+        val cacheHealthy = cached != null && !polluted && (!multiDb || cached.isNotEmpty())
+        val all = if (!refresh && cacheHealthy) {
+            cached
         } else {
             cacheFallback.fetch(
                 datasourceId,
-                hasCache = { cacheReady },
-                readCache = { metaCacheRepo.listNames(datasourceId, "") },
+                hasCache = { cacheHealthy },
+                readCache = { cached.orEmpty() },
                 readSnapshot = { databasesFromLocalStats(datasourceId, dialect) },
             ) {
                 val fresh = fetchDatabases(datasourceId)
-                metaCacheRepo.replaceDatabases(datasourceId, fresh)
+                metaCacheRepo.replaceDatabases(datasourceId, fresh, clearEmptySchemaFlag = multiDb)
                 fresh
             }
         }
@@ -165,7 +174,9 @@ class MetadataService(
         val ds = dataSourceService.get(datasourceId)
         val dialect = dialectOf(ds)
         val db = schemaCacheDb(dialect, datasourceId, database)
-        val cacheReady = metaCacheRepo.isSchemaListReady(datasourceId, db)
+        // 多库方言的 db_name='' 是数据源级库清单槽位,默认库未解析时严禁按空串槽位读写 schema 清单
+        val canCache = !dialect.supportsMultiDatabase() || db.isNotEmpty()
+        val cacheReady = canCache && metaCacheRepo.isSchemaListReady(datasourceId, db)
         val all = if (!refresh && cacheReady) {
             metaCacheRepo.listNames(datasourceId, db)
         } else {
@@ -176,8 +187,11 @@ class MetadataService(
                 readSnapshot = { schemasFromLocalStats(datasourceId, ds, dialect, database) },
             ) {
                 val fresh = fetchSchemas(datasourceId, database)
-                // 连接已建立、默认库已解析,重取缓存键避免连接池未建时落空写进库清单槽位
-                metaCacheRepo.replaceSchemas(datasourceId, schemaCacheDb(dialect, datasourceId, database), fresh)
+                // 连接已建立、默认库已解析,重取缓存键;多库方言若仍未解析出库名则不落盘,避免写进库清单槽位
+                val targetDb = schemaCacheDb(dialect, datasourceId, database)
+                if (!dialect.supportsMultiDatabase() || targetDb.isNotEmpty()) {
+                    metaCacheRepo.replaceSchemas(datasourceId, targetDb, fresh)
+                }
                 fresh
             }
         }
@@ -755,8 +769,11 @@ class MetadataService(
             }
         }
         // schema 清单缓存存全量(白名单在读取路径过滤),与概览缓存同次回源保持一致;
-        // 此处连接已建立,多库方言空 database 能解析到默认库,不会写进库清单缓存槽位
-        metaCacheRepo.replaceSchemas(datasourceId, schemaCacheDb(dialect, datasourceId, database), schemasAll)
+        // 多库方言仅在已解析出真实库名时落盘,严禁写进库清单槽位(db_name='')
+        val targetDb = schemaCacheDb(dialect, datasourceId, database)
+        if (!dialect.supportsMultiDatabase() || targetDb.isNotEmpty()) {
+            metaCacheRepo.replaceSchemas(datasourceId, targetDb, schemasAll)
+        }
         schemaStatRepo.replaceAll(datasourceId, database, stats)
         return stats
     }

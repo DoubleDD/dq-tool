@@ -139,4 +139,29 @@ class MetaReadCachingDialectTest {
         assertThat(tables).hasSize(1)
         assertThat(tables[0].name).isEqualTo("t1")
     }
+
+    @Test
+    fun `多库方言空dbName读schema绝不覆盖库清单槽位`() {
+        // 模拟多库方言(Kingbase/SQLServer):已缓存真实库清单在 db_name=''
+        metaCache.replaceDatabases(1L, listOf("kingbase", "prod_db"))
+        val multiStub = object : DbDialect by KingbaseDialect() {
+            override fun listSchemas(conn: Connection): List<String> = listOf("dbo", "ebi", "wish-sys")
+        }
+        val multiCaching = MetaReadCachingDialect(multiStub)
+
+        // 若上下文 dbName 落空(""):listSchemas 返回数据正常,但绝不能写进 db_name='' 覆盖库清单
+        val emptyCtxConn = SqlLogConnection.wrap(ds.connection, MetaReadContext(1L, "", metaCache))
+        val schemas = multiCaching.listSchemas(emptyCtxConn)
+        assertThat(schemas).containsExactly("dbo", "ebi", "wish-sys")
+        Thread.sleep(300) // 等待可能触发的异步写队列
+        assertThat(metaCache.listNames(1L, "")).containsExactly("kingbase", "prod_db")
+        assertThat(metaCache.isSchemaListReady(1L, "")).isFalse()
+
+        // 传入真实库名时正常回填到对应库的槽位,不影响 db_name=''
+        val realDbConn = SqlLogConnection.wrap(ds.connection, MetaReadContext(1L, "prod_db", metaCache))
+        multiCaching.listSchemas(realDbConn)
+        await { metaCache.isSchemaListReady(1L, "prod_db") }
+        assertThat(metaCache.listNames(1L, "prod_db")).containsExactly("dbo", "ebi", "wish-sys")
+        assertThat(metaCache.listNames(1L, "")).containsExactly("kingbase", "prod_db")
+    }
 }

@@ -54,11 +54,12 @@ interface DbDialect {
      * 用户眼中的「库」清单统一口径:多库方言取 [listDatabases];单库方言库就是 schema(MySQL 的 schema 即库),
      * [listDatabases] 未实现返回空,回落 [listSchemas]。
      *
-     * 凡是给「库过滤」页签/库选择器拉清单都必须走这里:直接只用 [listDatabases] 会在单库方言上拿到空列表,
-     * 把数据源级库清单缓存覆盖成空,库过滤页签显示「已选 0/0」。
+     * 多库方言绝不能在 [listDatabases] 返回空时回落 [listSchemas]——否则会把 schema 名(dbo 等)当库名
+     * 写进数据源级库清单缓存,后续按库建池/切 catalog 报「数据库不存在」。
      */
     @Throws(SQLException::class)
     fun listDatabasesOrSchemas(conn: Connection): List<String> {
+        if (supportsMultiDatabase()) return listDatabases(conn)
         val databases = listDatabases(conn)
         return if (databases.isNotEmpty()) databases else listSchemas(conn)
     }

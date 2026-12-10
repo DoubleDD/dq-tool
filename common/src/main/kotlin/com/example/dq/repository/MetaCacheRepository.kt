@@ -157,19 +157,32 @@ class MetaCacheRepository(
             datasourceId
         ) { it.getString(1) }
 
-    /** 整粒度覆盖数据源级库清单缓存 */
-    fun replaceDatabases(datasourceId: Long, names: List<String>) =
-        writeQueue.submit { replaceDatabasesTx(datasourceId, names) }
+    /**
+     * 整粒度覆盖数据源级库清单缓存。
+     * [clearEmptySchemaFlag] 仅在多库方言(SQL Server/Kingbase)传 true:同一事务内顺带清除
+     * `db_name=''` 下的非法 SCHEMA 标记(历史污染自愈),单库方言该槽位 SCHEMA 标记合法须保持 false
+     */
+    fun replaceDatabases(datasourceId: Long, names: List<String>, clearEmptySchemaFlag: Boolean = false) =
+        writeQueue.submit { replaceDatabasesTx(datasourceId, names, clearEmptySchemaFlag) }
 
     /** 火忘写(方言层拦截器回填用):不阻塞读取线程,失败由队列记日志(语义同 [replaceDatabases]) */
-    fun replaceDatabasesAsync(datasourceId: Long, names: List<String>) =
-        writeQueue.submitAsync { replaceDatabasesTx(datasourceId, names) }
+    fun replaceDatabasesAsync(datasourceId: Long, names: List<String>, clearEmptySchemaFlag: Boolean = false) =
+        writeQueue.submitAsync { replaceDatabasesTx(datasourceId, names, clearEmptySchemaFlag) }
 
-    private fun replaceDatabasesTx(datasourceId: Long, names: List<String>) {
+    private fun replaceDatabasesTx(datasourceId: Long, names: List<String>, clearEmptySchemaFlag: Boolean) {
         jdbc.tx { conn ->
             deleteNames(conn, datasourceId, "")
             insertNames(conn, datasourceId, "", names)
             writeFlag(conn, datasourceId, "", "", "", KIND_DATABASE)
+            if (clearEmptySchemaFlag) {
+                conn.prepareStatement(
+                    "DELETE FROM meta_cache_flag WHERE datasource_id=? AND db_name='' AND schema_name='' AND table_name='' AND kind=?"
+                ).use { ps ->
+                    ps.setLong(1, datasourceId)
+                    ps.setString(2, KIND_SCHEMA)
+                    ps.executeUpdate()
+                }
+            }
         }
     }
 

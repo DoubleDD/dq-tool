@@ -3,6 +3,7 @@ package com.example.dq.scan
 import com.example.dq.config.AppConfig
 import com.example.dq.config.ScanConfig
 import com.example.dq.dialect.DialectFactory
+import com.example.dq.dialect.MetaReadContext
 import com.example.dq.model.DataSourceRequest
 import com.example.dq.model.NullRule
 import com.example.dq.model.ScanColumnView
@@ -32,6 +33,7 @@ import com.example.dq.service.SystemSettingsService
 import com.example.dq.service.TableDocService
 import com.example.dq.service.TagService
 import com.example.dq.util.CryptoUtil
+import com.example.dq.util.SqlLogConnection
 import org.h2.jdbcx.JdbcDataSource
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.junit.jupiter.api.Test
@@ -375,6 +377,23 @@ class ScanFlowTest {
         assertEquals(1, dbo.tableCount)
         assertNotNull(dbo.sizeBytes)
         assertEquals("DONE", dbo.lastScanStatus)
+
+        // 模拟应用重启(清空连接池与 defaultCatalogs,保留本地 H2 缓存):
+        // 1. 验证首次 getConnection(dsId, null) 建默认池后,MetaReadContext.dbName 已是解析出的默认库(非空串)
+        dataSourceService.recyclePool(dsId)
+        dataSourceService.getConnection(dsId, null).use { conn ->
+            val ctx = SqlLogConnection.metaContextOf(conn) as MetaReadContext
+            assertTrue(ctx.dbName.isNotEmpty(), "首次建默认池后 MetaReadContext.dbName 不得为空串")
+        }
+        // 2. 再次冷启动后直接走无 db 的 listSchemas/listSchemaStats,绝不能把 dbo 等 schema 名写进 db_name='' 覆盖库清单
+        dataSourceService.recyclePool(dsId)
+        assertTrue(metadataService.listSchemas(dsId, null).contains("dbo"))
+        assertTrue(metadataService.listSchemaStats(dsId, null).any { it.name == "dbo" })
+        // 等读拦截器可能的异步回填落盘后复查库清单:仍应包含 testdb2,且绝不含 dbo
+        Thread.sleep(300)
+        val dbsAfterColdStart = metadataService.listDatabases(dsId)
+        assertTrue(dbsAfterColdStart.contains("testdb2"), "冷启动读 schema 后库清单丢失 testdb2: $dbsAfterColdStart")
+        assertTrue("dbo" !in dbsAfterColdStart, "冷启动读 schema 后库清单被 dbo 污染: $dbsAfterColdStart")
     }
 
     @Test
