@@ -18,6 +18,7 @@ object DialectFactory {
         register(SqlServerDialect())
         register(OracleDialect())
         register(HighGoDialect())
+        register(DpaDialect())
     }
 
     private fun register(dialect: DbDialect) {

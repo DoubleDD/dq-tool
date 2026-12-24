@@ -1,3 +1,8 @@
+import org.gradle.api.attributes.Bundling
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
+
 plugins {
     // 版本在根 build.gradle.kts 统一声明(kotlin 2.4.0)
     kotlin("jvm")
@@ -10,7 +15,21 @@ kotlin {
     jvmToolchain(25)
 }
 
+// 数据中台 dpa-jdbc 驱动:消费 dpa-jdbc-shaded 的 shadow 变体(Bundling=shadowed),
+// 不能直接 runtimeOnly(project(...))——那会解析到默认的未重定位普通 jar。
+val dpaJdbcShaded = configurations.create("dpaJdbcShaded") {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.SHADOWED))
+    }
+}
+
 dependencies {
+    add("dpaJdbcShaded", project(":dpa-jdbc-shaded"))
     // 本地 H2 存储 + 连接池(HikariDataSource 暴露在 ServiceEnv 公共 API 上,需 api 传递)
     implementation(libs.h2)
     api(libs.hikari)
@@ -48,6 +67,9 @@ dependencies {
     runtimeOnly(libs.jdbc.kingbase)
     runtimeOnly(libs.jdbc.oceanbase)
     runtimeOnly(libs.jdbc.highgo)
+
+    // 数据中台 dpa-jdbc 驱动:原始 fat jar 由 dpa-jdbc-shaded 子工程用 Shadow 重定位三方依赖后引入(避免 Jackson 2.13.2 与内核 Jackson 2.20.0 冲突)
+    runtimeOnly(files(dpaJdbcShaded))
 
     // 测试
     testImplementation(libs.junit.jupiter)

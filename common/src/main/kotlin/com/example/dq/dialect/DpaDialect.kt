@@ -1,0 +1,342 @@
+package com.example.dq.dialect
+
+import com.example.dq.model.ColumnMeta
+import com.example.dq.model.DbType
+import com.example.dq.model.IndexMeta
+import com.example.dq.model.SchemaColumn
+import com.example.dq.model.TableStat
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.sql.Connection
+import java.sql.SQLException
+import java.sql.Types
+import java.time.Duration
+
+/**
+ * 数据中台(dpa-jdbc)方言。
+ *
+ * 元数据不走 DatabaseMetaData(驱动的 getTables 丢注释,getColumns 每次先全量 getTables 且 NULLABLE 写死 0,
+ * 无主键),查询引擎是 Hive 解析器也没有 tables/table_columns 元数据表,不能按原稿直查 SQL。
+ * 改为走与 dpa-jdbc 同源的数据资源 REST(实测可用):
+ * - 表清单+字段: GET /x-data-resource-service/resources/tables?pageSize=100&pageNum=N&returnColumn=true
+ * - 单表明细:   GET /x-data-resource-service/resources/tables/{name}?returnColumn=true&returnTag=false
+ * REST 需要的访问令牌/地址从 Connection.unwrap(com.yunli.jdbc.YunliConnection) 的
+ * getAccessToken() / getHttpUri() 取(驱动是 runtimeOnly,所以用反射,不在 common 编译期依赖)。
+ *
+ * 私有化部署一个项目只有一个 namespace_id,不参与过滤;没有真实库/schema 分层,
+ * 统一用一个虚拟 schema [SCHEMA_NAME] 承接 dq-tool 的库→表层级。
+ *
+ * 执行层已知限制(见 docs/plans/数据中台接入调研与确认清单.md):
+ * - 查询引擎是 Hive 解析器:标识符必须用反引号(双引号被当字符串字面量 → PARSER-0001);
+ * - 只能 createStatement + executeQuery,不能 prepareStatement(会抛 NotImplementedException);
+ * - 查询结果所有列都按 STRING 返回,数值/布尔一律 getString 后手工解析;
+ * - 空表 SUM 返回 NULL 时 getLong 会抛错,统计 SQL 用 COALESCE(SUM(...),0);
+ * - setQueryTimeout / cancel 是 NOOP,只有连接属性 timeout 生效(见 connectionTimeoutProperties)。
+ */
+open class DpaDialect : AbstractDialect() {
+
+    companion object {
+        /** 没有真实库/schema 概念,虚拟一个 schema 名供 dq-tool 的库→表层级使用 */
+        const val SCHEMA_NAME = "default"
+
+        const val DRIVER_CLASS = "com.yunli.dpa.jdbc.Driver"
+
+        private const val RESOURCE_TABLES = "/x-data-resource-service/resources/tables"
+        private const val BULK_PAGE_SIZE = 100
+        private val JSON = ObjectMapper()
+        private val HTTP: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    }
+
+    override fun type(): DbType = DbType.DPA
+
+    override fun driverClassName(): String = DRIVER_CLASS
+
+    /** 查询引擎是 Hive 解析器:标识符必须用反引号(双引号会被当字符串字面量,报 [PARSER-0001]) */
+    override fun quote(identifier: String): String = "`" + identifier.replace("`", "``") + "`"
+
+    /** 数据中台的 SQL 里表不带 schema 前缀(所有表在同一命名空间下),忽略传入的虚拟 schema */
+    override fun qualifiedTable(schema: String, table: String): String = quote(table)
+
+    override fun listSchemas(conn: Connection): List<String> = listOf(SCHEMA_NAME)
+
+    override fun currentSchema(conn: Connection): String? = SCHEMA_NAME
+
+    /** 没有真实 schema 可切;虚拟 schema 固定,不写驱动连接的 schema 字段 */
+    override fun useSchema(conn: Connection, schema: String) {
+    }
+
+    /** 只有连接属性 timeout 生效(同时作请求体 timeout 和 WS 帧间等待超时);建连超时驱动写死 8000ms 无法配 */
+    override fun connectionTimeoutProperties(connectTimeoutMs: Int, readTimeoutMs: Int): Map<String, String> =
+        if (readTimeoutMs > 0) mapOf("timeout" to readTimeoutMs.toString()) else emptyMap()
+
+    /** 连接测试展示的产品名/版本:驱动 databaseProductVersion 会执行 SELECT version(),不保证可用 */
+    override fun databaseProductName(conn: Connection): String = "数据中台 dpa-jdbc"
+
+    override fun databaseProductVersion(conn: Connection): String? = null
+
+    // ==================== 元数据:数据资源 REST(非 SQL) ====================
+
+    @Throws(SQLException::class)
+    override fun listTables(conn: Connection, schema: String): List<TableStat> =
+        fetchAllTables(conn).map { t ->
+            TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
+        }
+
+    @Throws(SQLException::class)
+    override fun countTablesBySchema(conn: Connection): Map<String, Int> {
+        // 轻量: 只取 totalElements(不拉整榜表+字段)
+        val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=1&pageNum=1")
+        val total = root.path("totalElements").takeIf { it.isNumber }?.asInt()
+        val count = total ?: root.path("data").size()
+        return mapOf(SCHEMA_NAME to count)
+    }
+
+    @Throws(SQLException::class)
+    override fun countColumns(conn: Connection, schema: String): Long =
+        fetchAllTables(conn).sumOf { it.columns.size.toLong() }
+
+    @Throws(SQLException::class)
+    override fun listColumns(conn: Connection, schema: String, table: String): List<ColumnMeta> {
+        val detail = fetchTableDetail(conn, table) ?: return emptyList()
+        return toColumnMetas(detail.columns)
+    }
+
+    @Throws(SQLException::class)
+    override fun listSchemaColumns(conn: Connection, schema: String): List<SchemaColumn> {
+        val out = ArrayList<SchemaColumn>()
+        for (t in fetchAllTables(conn)) {
+            for (c in t.columns) {
+                out.add(SchemaColumn(t.name, c.name, displayTypeOf(c.type, c.length), commentOf(c.friendlyName, c.description)))
+            }
+        }
+        return out
+    }
+
+    @Throws(SQLException::class)
+    override fun listSchemaColumns(conn: Connection, schema: String, table: String): List<SchemaColumn> {
+        val detail = fetchTableDetail(conn, table) ?: return emptyList()
+        return detail.columns.map {
+            SchemaColumn(detail.name, it.name, displayTypeOf(it.type, it.length), commentOf(it.friendlyName, it.description))
+        }
+    }
+
+    /**
+     * 中台只有主键标记,没有普通/唯一索引;主键本身是唯一约束,这里把它合成一个 PRIMARY 索引,
+     * 让 ER 推导的唯一性短路与索引结构展示可复用(复合主键多列时不算单列唯一)。
+     */
+    @Throws(SQLException::class)
+    override fun listIndexes(conn: Connection, schema: String, table: String): List<IndexMeta> {
+        val pkCols = listColumns(conn, schema, table).filter { it.primaryKey }.sortedBy { it.pkSeq }
+        return if (pkCols.isEmpty()) emptyList()
+        else listOf(IndexMeta("PRIMARY", true, pkCols.map { it.name }))
+    }
+
+    /** 按元数据反向生成建表 DDL(中台没有原生 DDL);数据中台表不带 schema 前缀 */
+    @Throws(SQLException::class)
+    override fun tableDdl(conn: Connection, schema: String, table: String): String {
+        val cols = listColumns(conn, schema, table)
+        val pkCols = cols.filter { it.primaryKey }.sortedBy { it.pkSeq }
+        val sb = StringBuilder("CREATE TABLE ").append(quote(table)).append(" (\n")
+        val lines = ArrayList<String>()
+        for (c in cols) {
+            val line = StringBuilder("  ").append(quote(c.name)).append(' ')
+                .append(c.displayType.ifBlank { c.typeName })
+            if (!c.nullable) line.append(" NOT NULL")
+            if (!c.defaultValue.isNullOrBlank()) line.append(" DEFAULT ").append(c.defaultValue)
+            lines.add(line.toString())
+        }
+        if (pkCols.isNotEmpty()) {
+            lines.add("  PRIMARY KEY (" + pkCols.joinToString(", ") { quote(it.name) } + ")")
+        }
+        sb.append(lines.joinToString(",\n")).append("\n);\n")
+        return sb.toString()
+    }
+
+    /** 空表 SUM 返回 NULL 时驱动的 getLong 会解析空串抛错 → 统计 SQL 统一 COALESCE 兜底为 0 */
+    override fun sumOrZero(expr: String): String = "COALESCE(SUM($expr), 0)"
+
+    // ==================== REST 客户端(测试可覆盖) ====================
+
+    /** 读取数据中台 REST 的根 JSON({code,totalPages,totalElements,data})。测试子类覆盖,不发真实 HTTP */
+    internal open fun metadataRoot(conn: Connection, path: String): JsonNode {
+        val ctx = httpContext(conn)
+        val req = HttpRequest.newBuilder(URI.create(ctx.base + path))
+            .header("x-token", ctx.token)
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .timeout(Duration.ofSeconds(120))
+            .GET().build()
+        val resp = try {
+            HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw SQLException("数据中台元数据接口被中断: $path", e)
+        } catch (e: Exception) {
+            throw SQLException("数据中台元数据接口请求失败: $path: ${e.message}", e)
+        }
+        if (resp.statusCode() != 200) throw SQLException("数据中台元数据接口返回 HTTP ${resp.statusCode()}: $path")
+        val root = try {
+            JSON.readTree(resp.body())
+        } catch (e: Exception) {
+            throw SQLException("数据中台元数据接口返回非 JSON: $path", e)
+        }
+        val code = root.path("code").asText()
+        if (code != "200") throw SQLException("数据中台元数据接口失败[$code]: ${root.path("error").asText()}")
+        return root
+    }
+
+    private data class DpaHttpContext(val base: String, val token: String)
+
+    private fun httpContext(conn: Connection): DpaHttpContext {
+        val cls = try {
+            Class.forName("com.yunli.jdbc.YunliConnection")
+        } catch (e: Exception) {
+            throw SQLException("无法加载 dpa-jdbc 连接类: ${e.message}", e)
+        }
+        val target = try {
+            conn.unwrap(cls)
+        } catch (e: SQLException) {
+            throw SQLException("当前连接不是 dpa-jdbc 连接,无法读取数据中台元数据", e)
+        }
+        return try {
+            val token = cls.getMethod("getAccessToken").invoke(target) as? String
+                ?: throw SQLException("dpa-jdbc 未返回访问令牌")
+            val uri = cls.getMethod("getHttpUri").invoke(target) as URI
+            DpaHttpContext(uri.toString().trimEnd('/'), token)
+        } catch (e: SQLException) {
+            throw e
+        } catch (e: Exception) {
+            throw SQLException("读取数据中台访问令牌失败: ${e.message}", e)
+        }
+    }
+
+    // ==================== REST JSON → 模型 ====================
+
+    private data class DpaColumn(
+        val name: String,
+        val type: String,
+        val length: Int?,
+        val friendlyName: String?,
+        val description: String?,
+        val primaryKey: Boolean,
+    )
+
+    private data class DpaTable(
+        val name: String,
+        val friendlyName: String?,
+        val description: String?,
+        val columns: List<DpaColumn>,
+    )
+
+    private fun fetchAllTables(conn: Connection): List<DpaTable> {
+        val all = LinkedHashMap<String, DpaTable>()
+        var page = 1
+        var totalPages = 1
+        while (page <= totalPages) {
+            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=$BULK_PAGE_SIZE&pageNum=$page&returnColumn=true")
+            val data = root.path("data")
+            if (data.isArray) {
+                for (n in data) {
+                    val t = parseTable(n)
+                    if (t.name.isNotEmpty()) all.putIfAbsent(t.name, t)
+                }
+            }
+            totalPages = root.path("totalPages").asInt(1).coerceAtLeast(1)
+            page++
+        }
+        return all.values.sortedBy { it.name }
+    }
+
+    private fun fetchTableDetail(conn: Connection, table: String): DpaTable? {
+        val path = "$RESOURCE_TABLES/${encodePath(table)}?returnColumn=true&returnTag=false"
+        val data = metadataRoot(conn, path).path("data")
+        if (!data.isObject) return null
+        return parseTable(data).takeIf { it.name.isNotEmpty() }
+    }
+
+    private fun parseTable(node: JsonNode): DpaTable {
+        val cols = ArrayList<DpaColumn>()
+        for (c in node.path("columns")) {
+            val cn = c.path("name").asText("").trim()
+            if (cn.isEmpty()) continue
+            cols.add(DpaColumn(
+                name = cn,
+                type = c.path("type").asText("").trim().lowercase(),
+                length = intOrNull(c.path("length")),
+                friendlyName = textOrNull(c, "friendlyName"),
+                description = textOrNull(c, "description"),
+                primaryKey = c.path("primaryKey").asBoolean(false),
+            ))
+        }
+        return DpaTable(
+            name = node.path("name").asText("").trim(),
+            friendlyName = textOrNull(node, "friendlyName"),
+            description = textOrNull(node, "description"),
+            columns = cols,
+        )
+    }
+
+    private fun toColumnMetas(cols: List<DpaColumn>): List<ColumnMeta> {
+        var pkSeq = 0
+        return cols.map { c ->
+            val seq = if (c.primaryKey) ++pkSeq else 0
+            ColumnMeta(
+                name = c.name,
+                typeName = c.type,
+                displayType = displayTypeOf(c.type, c.length),
+                jdbcType = jdbcTypeOf(c.type),
+                // 表结构没有 nullable 字段;按用户确认口径统一按「可空(未知)」处理,不默认 NOT NULL
+                nullable = true,
+                defaultValue = null,
+                comment = commentOf(c.friendlyName, c.description),
+                primaryKey = c.primaryKey,
+                pkSeq = seq,
+                uniqueIndexFirst = false,
+            )
+        }
+    }
+
+    private fun textOrNull(node: JsonNode, field: String): String? {
+        val n = node.path(field)
+        if (n.isMissingNode || n.isNull) return null
+        val s = n.asText().trim()
+        return s.ifEmpty { null }
+    }
+
+    private fun intOrNull(n: JsonNode): Int? {
+        if (n.isMissingNode || n.isNull) return null
+        if (n.isNumber) return n.asInt()
+        return n.asText().trim().toIntOrNull()
+    }
+
+    private fun encodePath(s: String): String =
+        URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20")
+
+    /** 中台 type 只有 4 种实际值(大小写混有 string/STRING);未知值不抛错,降级 OTHER */
+    private fun jdbcTypeOf(type: String): Int = when (type) {
+        "bigint" -> Types.BIGINT
+        "double" -> Types.DOUBLE
+        "timestamp" -> Types.TIMESTAMP
+        "string" -> Types.VARCHAR
+        else -> Types.OTHER
+    }
+
+    private fun displayTypeOf(type: String, length: Int?): String =
+        if (type == "string" && length != null && length > 0) "string($length)" else type
+
+    /** friendly_name 是中文名、description 是描述;合并展示,两者都空返回空串 */
+    private fun commentOf(friendlyName: String?, description: String?): String {
+        val f = friendlyName?.trim().orEmpty()
+        val d = description?.trim().orEmpty()
+        return when {
+            f.isEmpty() -> d
+            d.isEmpty() || d == f -> f
+            else -> "$f — $d"
+        }
+    }
+}

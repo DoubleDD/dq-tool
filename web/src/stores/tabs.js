@@ -84,6 +84,7 @@ const PAGE_TABS = {
   '/ai-usage': '模型用量统计',
   '/report-exports': '报告列表',
   '/sample-exports': '抽样导出',
+  '/field-audit': '字段规范检查',
   '/export-center': '导出中心',
   '/compare': '数据比对',
   '/relations': 'ER 关系',
@@ -133,6 +134,16 @@ function resolveTab(route) {
   if (p.startsWith('/compare/') && p.endsWith('/report')) {
     const id = route.params.id
     return { key: `compare-report-${id}`, title: '数据比对 - 质量报告', closable: true }
+  }
+  // 字段规范检查下钻页:规则中心固定页签;每个任务的分类不准清单/全量字段明细各自独立页签
+  if (p === '/field-audit/rules') return { key: 'page-field-audit-rules', title: '字段规范检查 - 规则管理', closable: true }
+  if (p.startsWith('/field-audit/') && p.endsWith('/category-issues')) {
+    const id = route.params.id
+    return { key: `field-audit-cat-${id}`, title: `分类不准表清单 #${id}`, closable: true }
+  }
+  if (p.startsWith('/field-audit/') && p.endsWith('/fields')) {
+    const id = route.params.id
+    return { key: `field-audit-fields-${id}`, title: `全量字段明细 #${id}`, closable: true }
   }
   // 数据源之外的一级功能页:固定 key,路由命中即占一个页签
   const pageTitle = PAGE_TABS[p]

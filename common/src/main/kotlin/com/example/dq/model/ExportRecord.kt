@@ -23,6 +23,8 @@ enum class ExportKind(val label: String) {
     IMPORT_FILE("导入原件"),
     REPORT_DOCX("调研报告"),
     SAMPLE_ZIP("抽样导出"),
+    FIELD_AUDIT_CATEGORY_XLSX("分类不准清单"),
+    FIELD_AUDIT_NAMING_XLSX("字段命名整改台账"),
     ;
 
     companion object {

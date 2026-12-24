@@ -172,10 +172,11 @@ class DataSourceService(
             withFirstConnectable(dialect, url, req.username, req.password, { connectMs = it }) { conn ->
                 val meta = conn.metaData
                 TestConnectionResult(
-                    dbmsName = meta.databaseProductName,
-                    dbmsVersion = meta.databaseProductVersion,
-                    driverName = meta.driverName,
-                    driverVersion = meta.driverVersion,
+                    // 个别驱动(如 dpa-jdbc)的 databaseProductVersion 会额外执行 SQL,失败时只缺展示字段,不影响测连
+                    dbmsName = runCatching { dialect.databaseProductName(conn) }.getOrNull()?.takeIf { it.isNotBlank() },
+                    dbmsVersion = runCatching { dialect.databaseProductVersion(conn) }.getOrNull()?.takeIf { it.isNotBlank() },
+                    driverName = runCatching { meta.driverName }.getOrNull(),
+                    driverVersion = runCatching { meta.driverVersion }.getOrNull(),
                     pingMs = connectMs,
                     ssl = ssl,
                     dbMode = dialect.detectDbMode(conn),

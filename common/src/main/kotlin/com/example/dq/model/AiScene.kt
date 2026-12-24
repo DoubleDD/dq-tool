@@ -18,6 +18,10 @@ enum class AiScene(val label: String) {
     COMPARE_TIME("比对时间"),
     /** 数据比对·匹配逻辑 3:规则未命中时,大模型从比对字段里挑佐证字段(行政区划/位置/所在河流) */
     COMPARE_EVIDENCE("比对佐证"),
+    /** 字段规范检查·前置闸门:依据「复核后分类」说明判断表分类是否准确 */
+    FIELD_AUDIT_CATEGORY("分类复核"),
+    /** 字段规范检查·语义阶段:按表审查拼音/缩写/拼写/名实不符并补全改名建议 */
+    FIELD_AUDIT_NAMING("字段命名审查"),
     /** 「AI 配置」连通性测试 */
     TEST("连通测试"),
     ;

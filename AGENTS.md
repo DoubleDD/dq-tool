@@ -7,7 +7,7 @@
 
 dq-tool 是一个轻量级单体应用:交付的 fat jar 是**纯 API 服务**(不含前端资源,只有 `/api/**` 与桌面/托盘能力),同时提供 Tauri 2 桌面壳(webview 从本地 `web/dist` 直载,API 走 `127.0.0.1` 动态端口)与 jpackage 浏览器形态(同一 jar 加 `-Ddq.web.static-dir` 从磁盘发页面)。用于对关系型数据库做数据质量检测(表级行数/体积、字段级空值统计、大表并发分段扫描、Excel/Word 报告导出、AI 表说明与自动打标、表标记)。
 
-支持 8 种数据库:MySQL、PostgreSQL、SQL Server、Oracle、达梦 DM8、人大金仓 KingbaseES、OceanBase(仅 MySQL 模式)、瀚高 HighGo。驱动全部来自 Maven 中央仓库。
+支持 9 种数据库:MySQL、PostgreSQL、SQL Server、Oracle、达梦 DM8、人大金仓 KingbaseES、OceanBase(仅 MySQL 模式)、瀚高 HighGo、数据中台 dpa-jdbc(jdbc:yunli:)。除数据中台驱动用本地 fat jar 经 dpa-jdbc-shaded 重定位引入外,其余驱动来自 Maven 中央仓库。
 
 无登录/权限控制,**仅适合内网单机部署**;任何能访问端口的人都能操作所有数据源,不要暴露到公网。配置 `dq.access-token` 后开启浏览器访问门禁(header/query/Cookie 三选一命中才放行),Tauri 每次启动随机生成注入,用于挡住同机浏览器里的恶意网页读取本地 API——它是门闩而非鉴权,豁免清单保持最小。
 
@@ -49,6 +49,7 @@ make package-business  # 业务层更新整包 build/dq-tool-<v>-business-bundle
 - [数据源](docs/wiki/数据源.md) — 连接信息加密、SSH 隧道、库过滤、导入导出、连接状态与断网降级、元数据批量同步
 - [元数据导入导出](docs/wiki/元数据导入导出.md) — 结构缓存 + 标注数据打包 JSON,供连不上业务库的人离线交接
 - [表格批量导入与抽样导出](docs/wiki/批量导入与抽样导出.md) — Excel 批量导入 → 数据源检测 → 按 数据源×类别 抽样导出 zip 的两步流程
+- [字段规范检查](docs/wiki/字段规范检查.md) — 双 Sheet 导入（自动跳过「无价值」）或手动选表（跳过分类复核）、按 IP 匹配现有数据源、AI 前置复核「复核后分类」（不准短路跳过并独立导出 Excel 1）、准的表执行规则+AI 字段命名规范检查（全量字段明细页与独立导出 Excel 2）及用户自助规则中心
 - [导出中心](docs/wiki/导出中心.md) — 全部导出入口统一登记可查(V66/V67 push 模型):导出一个文件出一条记录,记相对数据目录路径/大小/描述/时间,文件名点击直开 + 打开目录;授权恒显
 - [数据比对](docs/wiki/数据比对.md) — 对象匹配对齐 + 逐字段比对,差异明细与质量报告、xlsx 导出、行级/列级两模式、大模型调用逐条判定留痕(compare_ai_trace,报告页/字段审核页可查);受控功能(授权码需含 `compare`)
 - [系统诊断](docs/wiki/系统诊断.md) — 环境/AI/数据源连通实测/失败记录/错误日志聚合与 Markdown 报告(授权仅内部聚合,页面不展示)

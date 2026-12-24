@@ -30,6 +30,7 @@ import com.example.dq.controller.SampleExportController;
 import com.example.dq.controller.SqlConsoleController;
 import com.example.dq.controller.ErrorCenterController;
 import com.example.dq.controller.ExportCenterController;
+import com.example.dq.controller.FieldAuditController;
 import com.example.dq.controller.LogController;
 import com.example.dq.controller.ManualCollectController;
 import com.example.dq.controller.ObjectCatalogController;
@@ -133,6 +134,7 @@ public class WebServer {
     private final AtomicReference<MetadataSyncController> metaSyncCtrl = new AtomicReference<>();
     private final AtomicReference<ReportExportController> reportCtrl = new AtomicReference<>();
     private final AtomicReference<SampleExportController> sampleExportCtrl = new AtomicReference<>();
+    private final AtomicReference<FieldAuditController> fieldAuditCtrl = new AtomicReference<>();
     private final AtomicReference<CompareController> compareCtrl = new AtomicReference<>();
     private final AtomicReference<CompareImportController> compareImportCtrl = new AtomicReference<>();
     private final AtomicReference<TagController> tagCtrl = new AtomicReference<>();
@@ -337,6 +339,11 @@ public class WebServer {
                 licenseService.checkMenu(LicenseMenu.COMPARE);
                 return;
             }
+            // 字段规范检查(field-audit 菜单):任务、规则方案与模版统一走菜单授权校验
+            if (path.startsWith("/api/field-audit")) {
+                licenseService.checkMenu(LicenseMenu.FIELD_AUDIT);
+                return;
+            }
             // 前端错误上报:纯采集入口,与授权无关必须永远放行 —— 否则未开放「错误中心」菜单的实例
             // 前端错误会 403 而静默丢失,采集能力不能受菜单可见性影响
             if (path.startsWith("/api/errors/report")) {
@@ -501,6 +508,45 @@ public class WebServer {
         routes.post("/api/sample-exports/{id}/reimport", ctx -> sampleExportCtrl.get().reimport(ctx));
         // 批量删除刻意避开 /api/sample-exports/ 前缀注册(同前缀静态段会被 {id} 吃掉报 400,见上方 template 注释)
         routes.post("/api/sample-exports-delete", ctx -> sampleExportCtrl.get().delete(ctx));
+
+        // ---- 表分类复核与字段命名规范检查(V77) ----
+        // 静态段 active 须先于 {id} 注册;模版/批量删除/规则方案均避开 /api/field-audits/{id} 同前缀冲突
+        routes.post("/api/field-audits", ctx -> fieldAuditCtrl.get().importExcel(ctx));
+        routes.post("/api/field-audits/manual", ctx -> fieldAuditCtrl.get().createManual(ctx));
+        routes.get("/api/field-audits/active", ctx -> fieldAuditCtrl.get().listActiveJobs(ctx));
+        routes.get("/api/field-audits", ctx -> fieldAuditCtrl.get().listJobs(ctx));
+        routes.get("/api/field-audit-template", ctx -> fieldAuditCtrl.get().template(ctx));
+        routes.post("/api/field-audits-delete", ctx -> fieldAuditCtrl.get().deleteBatch(ctx));
+        routes.get("/api/field-audit-default-source", ctx -> fieldAuditCtrl.get().getDefaultSource(ctx));
+        routes.put("/api/field-audit-default-source", ctx -> fieldAuditCtrl.get().saveDefaultSource(ctx));
+        routes.delete("/api/field-audit-default-source", ctx -> fieldAuditCtrl.get().clearDefaultSource(ctx));
+        routes.get("/api/field-audits/{id}", ctx -> fieldAuditCtrl.get().detail(ctx));
+        routes.post("/api/field-audits/{id}/rematch", ctx -> fieldAuditCtrl.get().rematch(ctx));
+        routes.put("/api/field-audits/{id}/datasource-bindings", ctx -> fieldAuditCtrl.get().bindDatasources(ctx));
+        routes.post("/api/field-audits/{id}/start", ctx -> fieldAuditCtrl.get().start(ctx));
+        routes.post("/api/field-audits/{id}/pause", ctx -> fieldAuditCtrl.get().pause(ctx));
+        routes.post("/api/field-audits/{id}/resume", ctx -> fieldAuditCtrl.get().resume(ctx));
+        routes.post("/api/field-audits/{id}/reevaluate", ctx -> fieldAuditCtrl.get().reevaluate(ctx));
+        routes.get("/api/field-audits/{id}/tables", ctx -> fieldAuditCtrl.get().listTables(ctx));
+        routes.get("/api/field-audits/{id}/consistency", ctx -> fieldAuditCtrl.get().listConsistency(ctx));
+        // 页面 1: 分类不准表清单 + 人工改判 + 独立导出 Excel 1
+        routes.get("/api/field-audits/{id}/category-issues", ctx -> fieldAuditCtrl.get().queryCategoryIssues(ctx));
+        routes.put("/api/field-audits/{id}/tables/{itemId}/category-review", ctx -> fieldAuditCtrl.get().reviewCategory(ctx));
+        routes.get("/api/field-audits/{id}/export-category-issues", ctx -> fieldAuditCtrl.get().exportCategoryIssues(ctx));
+        // 页面 2: 全量字段明细 + 人工复核 + 独立导出 Excel 2
+        routes.get("/api/field-audits/{id}/fields", ctx -> fieldAuditCtrl.get().queryFields(ctx));
+        routes.put("/api/field-audits/{id}/fields/{fieldId}/review", ctx -> fieldAuditCtrl.get().reviewField(ctx));
+        routes.get("/api/field-audits/{id}/export-naming-ledger", ctx -> fieldAuditCtrl.get().exportNamingLedger(ctx));
+        // 用户自定义规则方案中心
+        routes.get("/api/field-audit-profiles", ctx -> fieldAuditCtrl.get().listProfiles(ctx));
+        routes.post("/api/field-audit-profiles/import", ctx -> fieldAuditCtrl.get().importProfile(ctx));
+        routes.post("/api/field-audit-profiles", ctx -> fieldAuditCtrl.get().createProfile(ctx));
+        routes.get("/api/field-audit-profiles/{id}", ctx -> fieldAuditCtrl.get().profileDetail(ctx));
+        routes.put("/api/field-audit-profiles/{id}", ctx -> fieldAuditCtrl.get().updateProfile(ctx));
+        routes.delete("/api/field-audit-profiles/{id}", ctx -> fieldAuditCtrl.get().deleteProfile(ctx));
+        routes.post("/api/field-audit-profiles/{id}/reset", ctx -> fieldAuditCtrl.get().resetProfile(ctx));
+        routes.post("/api/field-audit-profiles/{id}/dry-run", ctx -> fieldAuditCtrl.get().dryRunProfile(ctx));
+        routes.get("/api/field-audit-profiles/{id}/export", ctx -> fieldAuditCtrl.get().exportProfile(ctx));
 
         // ---- 数据比对任务 ----
         routes.post("/api/compare-jobs", ctx -> compareCtrl.get().submit(ctx));
@@ -1054,6 +1100,8 @@ public class WebServer {
         metaSyncCtrl.set(new MetadataSyncController(env.getMetaSyncService()));
         reportCtrl.set(new ReportExportController(env.getWordReportExportService()));
         sampleExportCtrl.set(new SampleExportController(env.getSampleExportService(), env.getExportCenterService()));
+        fieldAuditCtrl.set(new FieldAuditController(env.getFieldAuditService(), env.getFieldAuditProfileService(),
+                env.getFieldAuditExportService(), env.getExportCenterService()));
         compareCtrl.set(new CompareController(env.getCompareService(), env.getExportCenterService()));
         compareImportCtrl.set(new CompareImportController(env.getCompareImportService(), env.getExportCenterService()));
         tagCtrl.set(new TagController(env.getTagService()));

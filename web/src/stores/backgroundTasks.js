@@ -14,7 +14,7 @@
  */
 import { reactive } from 'vue'
 import router, { fetchLicenseStatus, grantedMenus } from '../router'
-import request, { listActiveCompareJobs, listActiveInferJobs, listActiveAiTagTasks, getCompareJob } from '../api'
+import request, { listActiveCompareJobs, listActiveInferJobs, listActiveAiTagTasks, listActiveFieldAuditJobs, getCompareJob, getFieldAuditJob } from '../api'
 import { ElMessage } from '../utils/notify'
 
 const POLL_INTERVAL = 1000
@@ -103,6 +103,31 @@ const KINDS = {
     notify: (t) => t.status === 'DONE'
       ? { type: 'success', title: 'AI 打标完成', text: `成功打标 ${t.taggedCount} 张,未匹配 ${t.unmatchedCount} 张,跳过/失败 ${t.skippedCount} 张`, link: aiTagLink(t) }
       : { type: 'error', title: 'AI 打标失败', text: [t.dbName, t.schemaName].filter(Boolean).join('.') + `:${(t.error || '').slice(0, 200) || '未知错误'}` }
+  },
+  'field-audit': {
+    label: '字段规范检查',
+    fetch: listActiveFieldAuditJobs,
+    toRow: (j) => ({
+      key: `field-audit:${j.id}`,
+      kind: 'field-audit',
+      id: j.id,
+      raw: j,
+      title: j.name,
+      locate: j.sourceType === 'MANUAL' ? '手动选择' : `准 ${j.catAccurateCount} / 不准 ${j.catInaccurateCount}`,
+      stage: j.status === 'PAUSED' ? '已暂停' : (j.stage || '执行中'),
+      percent: j.totalTables ? Math.min(100, Math.round((j.doneTables / j.totalTables) * 100)) : 0,
+      steps: `${j.doneTables}/${j.totalTables}`,
+      extra: '',
+      link: `/field-audit/${j.id}/fields`,
+      startedAt: j.startedAt
+    }),
+    notify: (j) => j.status === 'DONE'
+      ? { type: 'success', title: '字段规范检查完成',
+          text: j.sourceType === 'MANUAL'
+            ? `任务「${j.name}」已完成:手动选择 ${j.totalTables} 张表,点击查看结果`
+            : `任务「${j.name}」已完成:分类准 ${j.catAccurateCount} 张,不准 ${j.catInaccurateCount} 张,点击查看结果`,
+          link: `/field-audit/${j.id}/fields` }
+      : { type: 'error', title: '字段规范检查失败', text: `任务「${j.name}」:${(j.errorMessage || '').slice(0, 200) || '未知错误'}` }
   }
 }
 
@@ -115,7 +140,7 @@ export const backgroundTasks = reactive({ list: [] })
  * relation-infer 后端**不按菜单校验**(数据源页下钻的表列表/表详情也能发起推导,只有 /relations 页面归 relations 菜单),
  * 故不列入本表——按菜单裁剪它会让「只有数据源菜单」的实例丢掉推导任务的进度与完成通知。
  */
-const KIND_MENU = { compare: 'compare' }
+const KIND_MENU = { compare: 'compare', 'field-audit': 'field-audit' }
 
 /** 当前授权开放菜单 key;initBackgroundTasks 每次取到授权状态后刷新,未取得时按空集 → 受门禁的 kind 一律不轮询 */
 let grantedMenuKeys = []
@@ -135,6 +160,7 @@ let ticking = false // 防重入:上一轮未跑完不叠下一轮
 /** 消失任务回源详情定终态(静默,失败按 null 处理不通知) */
 function fetchTerminal(kind, id) {
   if (kind === 'compare') return getCompareJob(id, true).then((d) => d?.job).catch(() => null)
+  if (kind === 'field-audit') return getFieldAuditJob(id, true).then((d) => d?.job).catch(() => null)
   if (kind === 'ai-tag') return request.get(`/ai-tag-batch/${id}`, { _silent: true }).catch(() => null)
   return request.get(`/relation-infer-jobs/${id}`, { _silent: true }).catch(() => null)
 }

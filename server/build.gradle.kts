@@ -56,6 +56,10 @@ tasks.shadowJar {
     archiveBaseName.set("dq-tool")
     archiveClassifier.set("")
     mergeServiceFiles()
+    // mergeServiceFiles 只有在服务文件都进入 transformer 时才会真正合并:默认 duplicatesStrategy=EXCLUDE
+    // 会把同名服务文件先丢掉(此前 META-INF/services/java.sql.Driver 只剩 org.h2.Driver,各 JDBC 驱动靠
+    // Class.forName 才没出问题;引入 dpa-jdbc 后它会抢到唯一名额,导致 H2 Driver 不再被 ServiceLoader 注册)。
+    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     // 交付 jar 不再内嵌任何前端资源:静态由 Tauri frontendDist(web/dist)或 jpackage 的
     // -Ddq.web.static-dir=${APPDIR}/static 从磁盘提供,jar 此时是纯 API 服务。
     // processResources 仍会把 web/dist 拷入 build/resources(dev/测试 classpath 用),此排除只作用于 fat jar。

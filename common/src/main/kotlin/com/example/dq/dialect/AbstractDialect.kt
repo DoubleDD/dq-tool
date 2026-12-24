@@ -447,6 +447,12 @@ abstract class AbstractDialect : DbDialect {
         return buildColumnStatsSqlFrom(from, suffix, cols, range, chunkKey, rules)
     }
 
+    /**
+     * 聚合求和表达式:默认 SUM(...);个别引擎 SUM 空集返回 NULL(驱动 getLong 解析空串会抛错)时,
+     * 方言可覆盖为 COALESCE(SUM(...), 0) 兜底。
+     */
+    protected open fun sumOrZero(expr: String): String = "SUM($expr)"
+
     /** 按指定 FROM 源与尾部采样后缀组装统计 SQL(供子类按表特性定制采样源而无需复制外层聚合与谓词拼装) */
     protected fun buildColumnStatsSqlFrom(from: String, sampledSuffix: String, cols: List<ColumnMeta>,
                                           range: Range?, chunkKey: ColumnMeta?, rules: List<NullRule>?): String {
@@ -454,20 +460,24 @@ abstract class AbstractDialect : DbDialect {
         for (i in cols.indices) {
             val c = cols[i]
             val q = quote(c.name)
-            select.append(", SUM(CASE WHEN ").append(q).append(" IS NULL THEN 1 ELSE 0 END) AS c").append(i).append("_null")
+            select.append(", ").append(sumOrZero("CASE WHEN " + q + " IS NULL THEN 1 ELSE 0 END"))
+                .append(" AS c").append(i).append("_null")
             if (c.isCharacter()) {
-                select.append(", SUM(CASE WHEN ").append(trimExpr(q)).append(" = '' THEN 1 ELSE 0 END) AS c").append(i).append("_empty")
+                select.append(", ").append(sumOrZero("CASE WHEN " + trimExpr(q) + " = '' THEN 1 ELSE 0 END"))
+                    .append(" AS c").append(i).append("_empty")
             }
             if (rules != null) {
                 val values = rules.filter { it.matches(c.name) }
                         .flatMap { it.values }.distinct()
                 if (values.isNotEmpty()) {
-                    select.append(", SUM(CASE WHEN ").append(q).append(" IN (")
+                    val caseExpr = StringBuilder("CASE WHEN ").append(q).append(" IN (")
                     for (j in values.indices) {
-                        if (j > 0) select.append(", ")
-                        select.append(literal(values[j], c))
+                        if (j > 0) caseExpr.append(", ")
+                        caseExpr.append(literal(values[j], c))
                     }
-                    select.append(") THEN 1 ELSE 0 END) AS c").append(i).append("_rule")
+                    caseExpr.append(") THEN 1 ELSE 0 END")
+                    select.append(", ").append(sumOrZero(caseExpr.toString()))
+                        .append(" AS c").append(i).append("_rule")
                 }
             }
         }

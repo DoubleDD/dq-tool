@@ -27,8 +27,8 @@ const groups = computed(() => {
   return [...map.entries()].map(([kind, rows]) => ({ kind, rows }))
 })
 
-const KIND_LABEL = { 'relation-infer': '关系推导', compare: '数据比对' }
-const KIND_TAG_TYPE = { 'relation-infer': 'primary', compare: 'warning' }
+const KIND_LABEL = { 'relation-infer': '关系推导', compare: '数据比对', 'ai-tag': 'AI 打标', 'field-audit': '字段规范检查' }
+const KIND_TAG_TYPE = { 'relation-infer': 'primary', compare: 'warning', 'ai-tag': 'success', 'field-audit': 'danger' }
 
 /** 点击行:关闭抽屉并跳转结果现场(进度页本身就是结果入口) */
 function go(row) {

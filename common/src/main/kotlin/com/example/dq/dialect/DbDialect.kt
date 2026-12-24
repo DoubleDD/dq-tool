@@ -20,6 +20,12 @@ interface DbDialect {
     /** JDBC 驱动类名 */
     fun driverClassName(): String
 
+    /** 连接测试展示的数据库产品名(默认读 JDBC DatabaseMetaData;个别驱动返回不具代表性时覆盖) */
+    fun databaseProductName(conn: Connection): String? = conn.metaData.databaseProductName
+
+    /** 连接测试展示的数据库产品版本(默认读 JDBC DatabaseMetaData;个别驱动会额外执行 SQL,可覆盖) */
+    fun databaseProductVersion(conn: Connection): String? = conn.metaData.databaseProductVersion
+
     /** 新建物理连接的初始化 SQL(Hikari connectionInitSql);默认无 */
     fun connectionInitSql(): String? = null
 

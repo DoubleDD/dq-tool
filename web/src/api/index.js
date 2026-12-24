@@ -393,4 +393,102 @@ export function exportFailed(path, error) {
   return request.post('/export-center/fail', { path, error })
 }
 
+// ---------- 表分类复核与字段命名规范检查(V77) ----------
+export function listFieldAuditJobs() {
+  return request.get('/field-audits')
+}
+export function listActiveFieldAuditJobs() {
+  return request.get('/field-audits/active', { _silent: true })
+}
+export function getFieldAuditJob(id, silent = false) {
+  return request.get(`/field-audits/${id}`, silent ? { _silent: true } : {})
+}
+export function importFieldAuditExcel(file, profileId) {
+  const fd = new FormData()
+  fd.append('file', file)
+  if (profileId != null) fd.append('profileId', String(profileId))
+  return request.post('/field-audits', fd, { timeout: 120000 })
+}
+/** 手动选择数据源/库/schema/表创建字段规范检查任务(跳过分类复核) */
+export function createFieldAuditManual(payload) {
+  return request.post('/field-audits/manual', payload, { timeout: 120000 })
+}
+/** 默认数据源设置:数据库IP为空的行按此数据源的某个库/schema 查找对应表 */
+export async function getFieldAuditDefaultSource() {
+  // 后端固定回 JSON 对象(未设置时 configured=false,不返回 null 触发 json(null) 报错)
+  const state = await request.get('/field-audit-default-source')
+  return state?.configured ? state.source : null
+}
+export function saveFieldAuditDefaultSource(payload) {
+  return request.put('/field-audit-default-source', payload)
+}
+export function clearFieldAuditDefaultSource() {
+  return request.delete('/field-audit-default-source')
+}
+export function rematchFieldAuditDatasources(id) {
+  return request.post(`/field-audits/${id}/rematch`)
+}
+export function bindFieldAuditDatasources(id, bindings) {
+  return request.put(`/field-audits/${id}/datasource-bindings`, { bindings })
+}
+export function startFieldAuditJob(id) {
+  return request.post(`/field-audits/${id}/start`)
+}
+export function pauseFieldAuditJob(id) {
+  return request.post(`/field-audits/${id}/pause`)
+}
+export function resumeFieldAuditJob(id) {
+  return request.post(`/field-audits/${id}/resume`)
+}
+export function reevaluateFieldAuditJob(id, profileId) {
+  return request.post(`/field-audits/${id}/reevaluate`, null, { params: profileId ? { profileId } : {} })
+}
+export function deleteFieldAuditJobs(ids) {
+  return request.post('/field-audits-delete', { ids })
+}
+export function listFieldAuditTables(id) {
+  return request.get(`/field-audits/${id}/tables`)
+}
+export function listFieldAuditConsistency(id) {
+  return request.get(`/field-audits/${id}/consistency`)
+}
+export function queryFieldAuditCategoryIssues(id, params = {}) {
+  return request.get(`/field-audits/${id}/category-issues`, { params })
+}
+export function reviewFieldAuditCategory(id, itemId, payload) {
+  return request.put(`/field-audits/${id}/tables/${itemId}/category-review`, payload)
+}
+export function queryFieldAuditFields(id, params = {}) {
+  return request.get(`/field-audits/${id}/fields`, { params })
+}
+export function reviewFieldAuditField(id, fieldId, payload) {
+  return request.put(`/field-audits/${id}/fields/${fieldId}/review`, payload)
+}
+export function listFieldAuditProfiles() {
+  return request.get('/field-audit-profiles')
+}
+export function getFieldAuditProfile(id) {
+  return request.get(`/field-audit-profiles/${id}`)
+}
+export function createFieldAuditProfile(payload) {
+  return request.post('/field-audit-profiles', payload)
+}
+export function updateFieldAuditProfile(id, payload) {
+  return request.put(`/field-audit-profiles/${id}`, payload)
+}
+export function deleteFieldAuditProfile(id) {
+  return request.delete(`/field-audit-profiles/${id}`)
+}
+export function resetFieldAuditProfile(id, ruleId) {
+  return request.post(`/field-audit-profiles/${id}/reset`, null, { params: ruleId ? { ruleId } : {} })
+}
+export function dryRunFieldAuditProfile(id, payload) {
+  return request.post(`/field-audit-profiles/${id}/dry-run`, payload)
+}
+export function importFieldAuditProfile(file) {
+  const fd = new FormData()
+  fd.append('file', file)
+  return request.post('/field-audit-profiles/import', fd)
+}
+
 export default request

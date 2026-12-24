@@ -1,6 +1,6 @@
 rootProject.name = "dq-tool"
 
-include("server", "common")
+include("server", "common", "dpa-jdbc-shaded")
 
 pluginManagement {
     repositories {

@@ -9,7 +9,8 @@ enum class DbType(val label: String) {
     OCEANBASE("OceanBase"),
     SQLSERVER("SQL Server"),
     ORACLE("Oracle"),
-    HIGHGO("瀚高 HighGo");
+    HIGHGO("瀚高 HighGo"),
+    DPA("数据中台 dpa-jdbc");
 
     companion object {
 
@@ -27,6 +28,7 @@ enum class DbType(val label: String) {
             if (u.startsWith("jdbc:sqlserver:")) return SQLSERVER
             if (u.startsWith("jdbc:oracle:")) return ORACLE
             if (u.startsWith("jdbc:highgo:")) return HIGHGO
+            if (u.startsWith("jdbc:yunli:")) return DPA
             throw IllegalArgumentException("无法识别的 jdbcUrl: $url")
         }
     }

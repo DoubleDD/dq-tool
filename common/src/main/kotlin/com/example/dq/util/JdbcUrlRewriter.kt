@@ -59,5 +59,7 @@ object JdbcUrlRewriter {
         DbType.KINGBASE -> 54321
         DbType.OCEANBASE -> 2881
         DbType.HIGHGO -> 5866
+        // 数据中台 URL 的端口必填(缺省驱动会报错);8080 只是表单默认占位,实际以中台地址为准
+        DbType.DPA -> 8080
     }
 }

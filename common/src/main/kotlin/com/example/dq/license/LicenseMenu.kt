@@ -15,6 +15,7 @@ enum class LicenseMenu(val key: String, val label: String) {
     MANUAL_COLLECTS("manual-collects", "人工采集"),
     REPORT_EXPORTS("report-exports", "报告列表"),
     SAMPLE_EXPORTS("sample-exports", "抽样导出"),
+    FIELD_AUDIT("field-audit", "字段规范检查"),
     EXPORT_CENTER("export-center", "导出中心"),
     COMPARE("compare", "数据比对"),
     RELATIONS("relations", "ER 关系"),

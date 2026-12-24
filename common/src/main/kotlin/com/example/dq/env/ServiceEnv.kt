@@ -12,6 +12,8 @@ import com.example.dq.repository.CompareImportRepository
 import com.example.dq.repository.CompareRepository
 import com.example.dq.repository.DataSourceRepository
 import com.example.dq.repository.ExportRecordRepository
+import com.example.dq.repository.FieldAuditProfileRepository
+import com.example.dq.repository.FieldAuditRepository
 import com.example.dq.repository.Jdbc
 import com.example.dq.repository.LicenseRecordRepository
 import com.example.dq.repository.MetaCacheRepository
@@ -53,6 +55,9 @@ import com.example.dq.service.DiagnosticsService
 import com.example.dq.service.ErrorCenterService
 import com.example.dq.service.ExportCenterService
 import com.example.dq.service.ExportService
+import com.example.dq.service.FieldAuditExportService
+import com.example.dq.service.FieldAuditProfileService
+import com.example.dq.service.FieldAuditService
 import com.example.dq.service.LicenseService
 import com.example.dq.service.ListExportService
 import com.example.dq.service.LanShareService
@@ -143,6 +148,9 @@ class ServiceEnv(val config: AppConfig) {
     val metaSyncRepo = MetaSyncRepository(jdbc)
     val compareRepo = CompareRepository(jdbc)
     val compareImportRepo = CompareImportRepository(jdbc)
+    /** 表分类复核与字段命名规范检查(V77) */
+    val fieldAuditProfileRepo = FieldAuditProfileRepository(jdbc)
+    val fieldAuditRepo = FieldAuditRepository(jdbc)
 
     // 基础组件
     val crypto = CryptoUtil(config)
@@ -242,6 +250,12 @@ class ServiceEnv(val config: AppConfig) {
         aiMappingChat = { c, s, u -> aiService.chat(c, s, u, AiScene.COMPARE_MAPPING) },
         // 映射推导的 AI 判定留痕(与比对任务同表,人工审核页按任务查「AI 推导依据」)
         aiTraceRepo = compareAiTraceRepo)
+    /** 字段规范检查规则方案管理 + 表分类复核与字段命名检查编排 + 双 Excel 导出 */
+    val fieldAuditProfileService = FieldAuditProfileService(fieldAuditProfileRepo)
+    val fieldAuditService = FieldAuditService(fieldAuditRepo, fieldAuditProfileService, dataSourceRepo,
+        metadataService, tableSystemService, aiConfigService, config,
+        aiChat = { c, s, u, scene -> aiService.chat(c, s, u, scene) })
+    val fieldAuditExportService = FieldAuditExportService(fieldAuditRepo)
 
     /**
      * 共享内核持久化初始化:建表/老库升级(Flyway,已最新时走快速路径跳过)+ 把上次异常退出的
@@ -262,6 +276,7 @@ class ServiceEnv(val config: AppConfig) {
         metaSyncService.recoverUnfinished()
         compareService.recoverUnfinished()
         compareImportService.recoverUnfinished()
+        fieldAuditService.recoverUnfinished()
         // 导出中心:残留「生成中」登记一律 FAILED(报告/抽样等执行体已随重启消亡)
         exportCenterService.recoverInterrupted()
         // 错误中心最后就绪:此前(建表/迁移/恢复期)产生的错误已落 logs/error-spool.jsonl,此处回灌入库并执行保留策略

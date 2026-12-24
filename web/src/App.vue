@@ -189,7 +189,7 @@ import axios from 'axios'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import request from './api'
 import { apiUrl, authHeaders } from './api/base'
-import { Coin, Connection, Document, Download, EditPen, Expand, Files, FirstAidKit, Fold, Folder, FolderOpened, Grid, Key, List, Monitor, MoreFilled, Odometer, PriceTag, ScaleToOriginal, Setting, Share, Star, Sunny, Moon, TrendCharts, Back, Right, Refresh, Loading, Warning } from '@element-plus/icons-vue'
+import { Coin, Connection, Document, DocumentChecked, Download, EditPen, Expand, Files, FirstAidKit, Fold, Folder, FolderOpened, Grid, Key, List, Monitor, MoreFilled, Odometer, PriceTag, ScaleToOriginal, Setting, Share, Star, Sunny, Moon, TrendCharts, Back, Right, Refresh, Loading, Warning } from '@element-plus/icons-vue'
 import { tabState, syncTab, closeTab } from './stores/tabs'
 import { themeState, initTheme, cycleTheme } from './stores/theme'
 import { heartbeatState, loadHeartbeatInterval } from './stores/heartbeat'
@@ -211,7 +211,7 @@ const themeModeText = computed(() => THEME_MODE_TEXT[themeState.mode])
 
 // ---- 后台任务中心:头栏指示器(单任务显示阶段+百分比,多任务显示计数)与抽屉开关 ----
 const taskDrawerVisible = ref(false)
-const KIND_LABEL = { 'relation-infer': '推导', compare: '比对' }
+const KIND_LABEL = { 'relation-infer': '推导', compare: '比对', 'ai-tag': '打标', 'field-audit': '字段审查' }
 function kindLabel(row) {
   return KIND_LABEL[row.kind] || row.kind
 }
@@ -237,6 +237,7 @@ const otherNav = computed(() => {
     { path: '/manual-collects', menu: 'manual-collects', label: '人工采集', icon: Star },
     { path: '/report-exports', menu: 'report-exports', label: '报告列表', icon: Download },
     { path: '/sample-exports', menu: 'sample-exports', label: '抽样导出', icon: Files },
+    { path: '/field-audit', menu: 'field-audit', label: '字段规范检查', icon: DocumentChecked },
     { path: '/export-center', menu: 'export-center', label: '导出中心', icon: FolderOpened },
     { path: '/compare', menu: 'compare', label: '数据比对', icon: ScaleToOriginal },
     { path: '/relations', menu: 'relations', label: 'ER 关系', icon: Share },

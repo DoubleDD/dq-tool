@@ -114,7 +114,9 @@ const KIND_OPTIONS = [
   { value: 'ERROR_EXPORT', label: '错误中心导出' },
   { value: 'IMPORT_FILE', label: '导入原件' },
   { value: 'REPORT_DOCX', label: '调研报告' },
-  { value: 'SAMPLE_ZIP', label: '抽样导出' }
+  { value: 'SAMPLE_ZIP', label: '抽样导出' },
+  { value: 'FIELD_AUDIT_CATEGORY_XLSX', label: '分类不准清单' },
+  { value: 'FIELD_AUDIT_NAMING_XLSX', label: '字段命名整改台账' }
 ]
 
 const items = ref([])

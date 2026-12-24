@@ -13,11 +13,11 @@
 ## 结构
 
 ```
-build.gradle.kts           kotlin("jvm")(版本在根声明)+ HikariCP(api 暴露)/H2/POI+poi-tl/Jackson2/Flyway/slf4j/8 个 JDBC 驱动 runtimeOnly
+build.gradle.kts           kotlin("jvm")(版本在根声明)+ HikariCP(api 暴露)/H2/POI+poi-tl/Jackson2/Flyway/slf4j/8 个 Maven JDBC 驱动 runtimeOnly + 数据中台 dpa-jdbc(经 dpa-jdbc-shaded 重定位)
 src/main/kotlin/com/example/dq/
   config/AppConfig.kt      内核配置(data class):dataDir/scan/securitySecret/ai 默认值/licensePublicKey;
                            server 由 KernelConfigAdapter 从 yml 映射
-  dialect/                 DbDialect + AbstractDialect + 8 方言 + DialectFactory(object 单例,get 返回经
+  dialect/                 DbDialect + AbstractDialect + 9 方言 + DialectFactory(object 单例,get 返回经
                            MetaReadCachingDialect 装饰的方言:元数据读拦截器——读到库/schema/表/字段/索引等
                            且 meta_* 该粒度未缓存时火忘回填,上下文 MetaReadContext 随连接代理携带)
   discovery/               LanDiscoveryService 局域网实例发现(纯 JDK DatagramSocket 广播心跳+监听,SO_REUSEADDR 同机多实例、macOS 叠加 SO_REUSEPORT 保证广播全员投递,逐目标独立发送互不中断、失败目标 10 分钟冷却防刷屏+重解析自动探测目标,peer 表纯内存;广播目标可注入走回环单测)
@@ -107,6 +107,7 @@ src/main/resources/db/migration/
   V74__compare_job_schema_dict.sql   比对库/模式名反查字典:compare_job.schema_dict_json(字典表配置 JSON:数据源+库+schema+表+现有名称/真实库/真实模式三字段,字段名落库前归一为实际列名;仅影响导出 xlsx 表名第三行反查替换,NULL=不反查;ALTER IF NOT EXISTS)
   V75__ai_tag_batch_task.sql    批量 AI 打标后台任务:ai_tag_batch_task(状态机 PENDING/RUNNING/DONE/FAILED,stage=当前表名,progress_done/total 逐表推进,终态汇总 tagged/unmatched/skipped_count;后台任务中心跟踪进度,重启残留置 FAILED)
   V76__ai_tag_batch_task_tables.sql 批量 AI 打标任务表名清单:ai_tag_batch_task.table_names CLOB(打标表名 JSON 数组,active 视图带出让表列表页对打标中的表显示标记列 loading;ALTER ADD COLUMN IF NOT EXISTS 幂等)
+  V77__field_audit.sql             表分类复核与字段命名规范检查:field_audit_profile(用户可维护规则方案)+ field_audit_job(任务与规则快照)+ field_audit_table(清单有效表/数据源匹配/AI分类复核)+ field_audit_field(全量字段明细)+ field_audit_consistency(跨表一致性 C01~C03);无外键,Service 层事务级联清理,重启残留置 FAILED
 src/main/resources/db/migration-aiusage/   AI 用量独立库(dqaiusage)迁移脚本,独立 flyway_schema_history
   V1__ai_usage_log.sql      用量流水全量建表:token/费用/峰谷时段 + scan_job_id + 扫描标签快照(scan_label/scan_created_at)+ 请求/响应内容(request_content/response_content CLOB,记录截断 5 万字符,供 prompt 调优回溯)
   V2__compare_ai_trace.sql  比对 AI 判定留痕表 compare_ai_trace:比对阶段每次大模型调用一行(job_id/target_id/target_label 快照不跨库 join、scene/stage(RESIDUE/SAME_NAME/MAPPING/TIME/EVIDENCE)/batch_no、request/response 同 5 万字符截断、result_json 逐条结构化判定结果;随比对任务删除级联清理)

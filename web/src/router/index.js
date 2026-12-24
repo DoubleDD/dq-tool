@@ -11,6 +11,11 @@ const routes = [
   { path: '/ai-usage', component: () => import('../views/AiUsage.vue') },
   { path: '/report-exports', component: () => import('../views/ReportExports.vue') },
   { path: '/sample-exports', component: () => import('../views/SampleExports.vue') },
+  // 字段规范检查:任务列表 / 规则中心 / 页面 1(分类不准表清单) / 页面 2(全量字段明细)
+  { path: '/field-audit', component: () => import('../views/FieldAuditTasks.vue') },
+  { path: '/field-audit/rules', component: () => import('../views/FieldAuditRules.vue') },
+  { path: '/field-audit/:id/category-issues', component: () => import('../views/FieldAuditCategoryIssues.vue') },
+  { path: '/field-audit/:id/fields', component: () => import('../views/FieldAuditFields.vue') },
   // 导出中心:全部导出入口统一登记可查(V66),授权恒显
   { path: '/export-center', component: () => import('../views/ExportCenter.vue') },
   // 数据比对:任务列表 / 新建(三步向导)/ 差异明细 / 质量报告
@@ -87,6 +92,7 @@ const MENU_ITEMS = [
   { menu: 'manual-collects', path: '/manual-collects' },
   { menu: 'report-exports', path: '/report-exports' },
   { menu: 'sample-exports', path: '/sample-exports' },
+  { menu: 'field-audit', path: '/field-audit' },
   { menu: 'export-center', path: '/export-center' },
   { menu: 'compare', path: '/compare' },
   { menu: 'relations', path: '/relations' },

@@ -20,6 +20,7 @@ const DB_MAP = {
   KINGBASE: { letters: 'KB', color: '#2B5AED' },
   OCEANBASE: { letters: 'OB', color: '#1E6FFF' },
   HIGHGO: { letters: 'HG', color: '#005BAC' },
+  DPA: { letters: '中台', color: '#5B5BD6' },
   // 本地 H2 库(SQL 控制台「本地 H2 库(只读)」伪数据源)用字母徽标兜底
   H2: { letters: 'H2', color: '#1E4C82' }
 }

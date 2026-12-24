@@ -33,6 +33,9 @@ object SampleTableExcelParser {
         "dm" to DbType.DM,
         "highgo" to DbType.HIGHGO,
         "oceanbase" to DbType.OCEANBASE,
+        "dpa" to DbType.DPA,
+        "数据中台" to DbType.DPA,
+        "yunli" to DbType.DPA,
     )
 
     /** 一条有效数据行(一张要抽样的表);字符串列已全部 trim,空串归一为 null */
@@ -59,7 +62,7 @@ object SampleTableExcelParser {
         /** 数据源身份 key:同 key 的多行共享一个数据源;DM 的 URL 不带库名,身份不含库名(与 keyOfExisting 对齐) */
         val dsKey: String
             get() = dsKey(dbType, host, effectivePort, username,
-                if (dbType == DbType.DM) "" else databaseName)
+                if (dbType == DbType.DM || dbType == DbType.DPA) "" else databaseName)
 
         /** 按方言拼 JDBC URL(数据库名原样放入,未做转义;与 Navicat 导入的拼法口径一致) */
         val jdbcUrl: String get() = buildJdbcUrl(dbType, host, effectivePort, databaseName)
@@ -176,6 +179,7 @@ object SampleTableExcelParser {
         DbType.ORACLE -> "jdbc:oracle:thin:@//$host:$port/$database" // 库名作服务名
         DbType.DM -> "jdbc:dm://$host:$port"
         DbType.OCEANBASE -> "jdbc:oceanbase://$host:$port/$database"
+        DbType.DPA -> "jdbc:yunli://$host:$port"
     }
 
     /** 数据源身份 key:type|host小写|port|username或空|database;两侧(Excel 行/已存数据源)口径必须一致 */

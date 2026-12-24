@@ -38,11 +38,11 @@
             <el-form-item label="用户名" required>
               <el-input v-model="form.username" autocomplete="off" />
             </el-form-item>
-            <el-form-item label="密码" :required="!form.id">
+            <el-form-item :label="passwordLabel" :required="!form.id">
               <el-input v-model="form.password" type="password" show-password autocomplete="new-password"
-                :placeholder="form.id ? '留空表示不修改' : '请输入密码'" />
+                :placeholder="passwordPlaceholder" />
             </el-form-item>
-            <el-form-item v-if="form.dbType !== 'DM'" :label="form.dbType === 'ORACLE' ? '服务名' : '数据库'">
+            <el-form-item v-if="form.dbType !== 'DM' && form.dbType !== 'DPA'" :label="form.dbType === 'ORACLE' ? '服务名' : '数据库'">
               <el-input v-model="form.database" :placeholder="form.dbType === 'ORACLE' ? 'Oracle 服务名,可留空' : '数据库名,可留空'" />
             </el-form-item>
             <el-form-item label="URL">
@@ -53,9 +53,9 @@
             <el-form-item label="用户名" required>
               <el-input v-model="form.username" autocomplete="off" />
             </el-form-item>
-            <el-form-item label="密码" :required="!form.id">
+            <el-form-item :label="passwordLabel" :required="!form.id">
               <el-input v-model="form.password" type="password" show-password autocomplete="new-password"
-                :placeholder="form.id ? '留空表示不修改' : '请输入密码'" />
+                :placeholder="passwordPlaceholder" />
             </el-form-item>
             <el-form-item label="URL" required>
               <el-input v-model="form.jdbcUrl" :placeholder="urlPlaceholder" />
@@ -134,6 +134,10 @@
       </el-tab-pane>
       <el-tab-pane label="高级" name="advanced">
         <el-form :model="form" label-width="120px" autocomplete="off">
+          <div v-if="form.dbType === 'DPA'" class="ssh-tip">
+            数据中台 dpa-jdbc:密码字段填 Base64 编码的 PKCS#8 RSA 私钥。URL 可追加参数 engine(默认 dag)、limit、SSL=true;
+            timeout 由 dq-tool 的连接超时配置统一注入,不要在 URL 里重复写 timeout(驱动会报连接属性重复)。
+          </div>
           <template v-if="form.dbType === 'SQLSERVER'">
             <el-form-item label="加密(encrypt)">
               <el-select v-model="form.mssqlEncrypt" style="width: 100%">
@@ -253,7 +257,13 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClickHideTestDe
 // 当前页签:general / ssh / schemas / advanced
 const activeTab = ref('general')
 
-const DB_TYPES = ['MYSQL', 'POSTGRESQL', 'DM', 'KINGBASE', 'OCEANBASE', 'SQLSERVER', 'ORACLE', 'HIGHGO']
+// 数据中台 dpa-jdbc 的 password 字段是 Base64 编码的 PKCS#8 RSA 私钥(不是普通密码)
+const passwordLabel = computed(() => form.dbType === 'DPA' ? 'RSA 私钥' : '密码')
+const passwordPlaceholder = computed(() => form.dbType === 'DPA'
+  ? (form.id ? '留空表示不修改' : 'Base64 编码的 PKCS#8 RSA 私钥')
+  : (form.id ? '留空表示不修改' : '请输入密码'))
+
+const DB_TYPES = ['MYSQL', 'POSTGRESQL', 'DM', 'KINGBASE', 'OCEANBASE', 'SQLSERVER', 'ORACLE', 'HIGHGO', 'DPA']
 const URL_PLACEHOLDERS = {
   MYSQL: 'jdbc:mysql://host:3306/',
   POSTGRESQL: 'jdbc:postgresql://host:5432/db',
@@ -263,6 +273,7 @@ const URL_PLACEHOLDERS = {
   SQLSERVER: 'jdbc:sqlserver://host:1433;databaseName=db',
   ORACLE: 'jdbc:oracle:thin:@//host:1521/service',
   HIGHGO: 'jdbc:highgo://host:5866/db',
+  DPA: 'jdbc:yunli://host:8080',
 }
 
 const DEFAULT_PORTS = {
@@ -274,6 +285,7 @@ const DEFAULT_PORTS = {
   SQLSERVER: 1433,
   ORACLE: 1521,
   HIGHGO: 5866,
+  DPA: 8080,
 }
 
 const emptyForm = () => ({
@@ -446,7 +458,7 @@ function parseJdbcUrl() {
     form.host = m[1]
     form.port = m[2] ? Number(m[2]) : (DEFAULT_PORTS[form.dbType] || null)
   }
-  if (form.dbType === 'DM') {
+  if (form.dbType === 'DM' || form.dbType === 'DPA') {
     form.database = ''
     return
   }
@@ -482,6 +494,7 @@ function buildJdbcUrl() {
     case 'SQLSERVER': return `jdbc:sqlserver://${h}:${p}${db ? `;databaseName=${db}` : ''}`
     case 'ORACLE': return `jdbc:oracle:thin:@//${h}:${p}/${db}`
     case 'HIGHGO': return `jdbc:highgo://${h}:${p}/${db}`
+    case 'DPA': return `jdbc:yunli://${h}:${p}`
     default: return ''
   }
 }

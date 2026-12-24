@@ -78,7 +78,7 @@ object DatasourceKeyMatcher {
 
     /** 从 jdbcUrl 提取库名:普通形态取 `://h:p/` 后到 ? 前的路径段;sqlserver 取 databaseName 参数;oracle 取 @// 后服务名;dm 无库名恒空串 */
     private fun extractDatabase(type: DbType, url: String): String? = when (type) {
-        DbType.DM -> ""
+        DbType.DM, DbType.DPA -> ""
         DbType.SQLSERVER ->
             Regex("""databaseName=([^;]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)
         DbType.ORACLE ->
