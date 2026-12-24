@@ -189,7 +189,7 @@ class FieldAuditExportService(private val repo: FieldAuditRepository) {
             val s2 = wb.createSheet("表级汇总与匹配状态")
             val h2 = listOf(
                 "序号", "系统", "数据库IP", "数据库模式", "中台表名", "表中文名",
-                "分类复核结果", "建议分类", "扫描状态",
+                "扫描状态",
                 "字段总数", "规范字段数", "必须修改", "建议优化", "豁免数", "异常/备注说明",
             )
             writeHeaderRow(s2, h2, styles.header)
@@ -203,28 +203,24 @@ class FieldAuditExportService(private val repo: FieldAuditRepository) {
                     t.dbSchemaRaw,
                     t.tableEnName,
                     t.tableCnName?.takeIf { it.isNotBlank() } ?: t.dbTableComment.orEmpty(),
-                    catResultLabel(t.categoryResult),
-                    t.suggestedCategory.orEmpty(),
                     tableScanStatusLabel(t),
                     t.fieldTotal,
                     t.fieldCompliant,
                     t.fieldError,
                     t.fieldWarn,
                     t.fieldExempt,
-                    t.matchError ?: t.namingError ?: t.categoryReason.orEmpty(),
+                    t.matchError ?: t.namingError.orEmpty(),
                 )
                 vals.forEachIndexed { i, v ->
                     val c = row.createCell(i)
                     ExcelCells.cell(c, v)
                     c.cellStyle = when {
-                        i == 6 && t.categoryResult == "INACCURATE" -> styles.error
-                        i == 6 && t.categoryResult == "ACCURATE" -> styles.ok
-                        i == 14 -> styles.wrap
+                        i == 12 -> styles.wrap
                         else -> styles.normal
                     }
                 }
             }
-            setWidths(s2, listOf(8, 22, 16, 18, 24, 24, 14, 12, 20, 10, 10, 10, 10, 10, 42))
+            setWidths(s2, listOf(8, 22, 16, 18, 24, 24, 20, 10, 10, 10, 10, 10, 42))
 
             // ---- Sheet 3: 全量字段明细(核心交付物) ----
             val s3 = wb.createSheet("全量字段明细")
@@ -260,7 +256,7 @@ class FieldAuditExportService(private val repo: FieldAuditRepository) {
                     f.suggestedComment.orEmpty(),
                     f.changeAdvice.orEmpty(),
                     f.reason.orEmpty(),
-                    fieldReviewLabel(f.reviewStatus),
+                    fieldReviewLabel(f),
                     f.reviewRemark.orEmpty(),
                 )
                 vals.forEachIndexed { i, v ->
@@ -416,26 +412,18 @@ class FieldAuditExportService(private val repo: FieldAuditRepository) {
         else -> s
     }
 
-    private fun catResultLabel(s: String) = when (s) {
-        "ACCURATE" -> "准"
-        "INACCURATE" -> "不准"
-        "MANUAL" -> "手动选择(跳过分类复核)"
-        "ERROR" -> "复核异常"
-        "SKIPPED" -> "已跳过"
-        else -> "待复核"
-    }
-
     private fun catReviewLabel(s: String) = when (s) {
         "ACCEPTED" -> "同意调整"
         "KEPT_ORIGINAL" -> "维持原分类"
         else -> "待处理"
     }
 
-    private fun fieldReviewLabel(s: String) = when (s) {
+    private fun fieldReviewLabel(f: FieldAuditFieldItem): String = when (f.reviewStatus) {
         "ACCEPTED" -> "已采纳"
         "MODIFIED" -> "已修改"
         "EXEMPTED" -> "已豁免"
-        else -> "待处理"
+        // 规范且正常(无任何待处理提示)的字段不需要人工复核
+        else -> if (f.complianceStatus == "COMPLIANT" && f.severity == "OK") "无需复核" else "待处理"
     }
 
     private fun tableScanStatusLabel(t: FieldAuditTableItem): String = when {

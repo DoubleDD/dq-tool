@@ -351,9 +351,24 @@ class FieldAuditTest {
                 assertThat(wb.getSheet("表级汇总与匹配状态").lastRowNum).isEqualTo(2)
                 assertThat(wb.getSheet("规则与判定标准说明").lastRowNum).isGreaterThan(20)
                 val detailHeaders = wb.getSheet("全量字段明细").getRow(0).map { it.toString() }
-                assertThat(detailHeaders).doesNotContain("复核后分类").contains("中台表名", "建议注释")
+                assertThat(detailHeaders).noneMatch { it.contains("分类") }.contains("中台表名", "建议注释")
                 val tableHeaders = wb.getSheet("表级汇总与匹配状态").getRow(0).map { it.toString() }
-                assertThat(tableHeaders).doesNotContain("复核后分类")
+                assertThat(tableHeaders).noneMatch { it.contains("分类") }.contains("扫描状态", "异常/备注说明")
+                // 分类复核理由也不再透传到「异常/备注说明」
+                val noteIdx = tableHeaders.indexOf("异常/备注说明")
+                val summarySheet = wb.getSheet("表级汇总与匹配状态")
+                assertThat(summarySheet.getRow(1).getCell(noteIdx).toString()).isEmpty()
+                assertThat(summarySheet.getRow(2).getCell(noteIdx).toString()).isEmpty()
+                // 规范且正常的字段无需人工复核,不能显示为「待处理」
+                val detailSheet = wb.getSheet("全量字段明细")
+                val nameIdx = detailHeaders.indexOf("字段名")
+                val reviewIdx = detailHeaders.indexOf("人工复核状态")
+                val reviewByField = (1..detailSheet.lastRowNum).associate {
+                    val row = detailSheet.getRow(it)
+                    row.getCell(nameIdx).toString() to row.getCell(reviewIdx).toString()
+                }
+                assertThat(reviewByField["request_id"]).isEqualTo("无需复核")
+                assertThat(reviewByField["userName"]).isEqualTo("待处理")
                 // 检测概览只保留字段命名检查口径,分类准/不准(及准确率)归独立产物《分类不准表清单》
                 val overviewCells = wb.getSheet("检测概览").flatMap { row -> row.map { it.toString() } }
                 assertThat(overviewCells.any { it.contains("分类准") }).isFalse()

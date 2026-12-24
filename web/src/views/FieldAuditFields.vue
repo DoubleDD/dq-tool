@@ -72,7 +72,7 @@
       <el-table-column prop="tableEnName" label="中台表名" width="155" sortable="custom" show-overflow-tooltip />
       <el-table-column prop="columnName" label="字段名" width="155" sortable="custom" show-overflow-tooltip>
         <template #default="{ row }">
-          <span style="font-family: monospace; font-weight: 500">{{ row.columnName }}</span>
+          <span class="fa-field-name">{{ row.columnName }}</span>
           <el-tag v-if="row.isPrimaryKey" size="small" type="warning" effect="plain" style="margin-left: 4px">PK</el-tag>
         </template>
       </el-table-column>
@@ -392,6 +392,11 @@ onUnmounted(() => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null 
 </script>
 
 <style scoped>
+.fa-field-name {
+  font-family: monospace;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
 .fa-filter-bar {
   display: flex;
   flex-wrap: wrap;
