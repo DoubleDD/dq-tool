@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2.0.28 (2026-12-24)
+
+### 修复
+
+- **数据中台 dpa-jdbc 表列表比 DBeaver 少一部分表**:原表清单走 `/resources/tables` 数据资源列表，只返回子集；标准 JDBC `getTables` 走 `/resources/tables/shares?returnNamespaceTable=true` 共享表全集（与 DBeaver 同源）。现 `listTables` 取两路并集：REST 列表保留中文名/描述，标准 JDBC 补 shares 独有的表并按表名去重排序；`countTablesBySchema` 同步改用同一并集口径，避免库列表表数量仍显示少算的数字。日志新增 `DPA 表清单合并: rest-api=… standard-jdbc=… standard-only=… 合计=…`。
+
 ## 2.0.27 (2026-12-24)
 
 ### 修复
