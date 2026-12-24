@@ -3,9 +3,14 @@ import { ElMessage } from '../utils/notify'
 import { reportApiError } from '../utils/errorCapture'
 import { apiBase, authHeaders } from './base'
 
+const DEFAULT_TIMEOUT = 30000
+/** 数据源维度 GET(库/表/字段等元数据浏览):数据中台 REST 首屏可能拉多页结构,后端单次 REST 超时 120s,留出余量 */
+const DATASOURCE_READ_TIMEOUT = 130000
+const DATASOURCE_READ_URL = /^\/datasources\/\d+\//
+
 const request = axios.create({
   baseURL: apiBase,
-  timeout: 30000
+  timeout: DEFAULT_TIMEOUT
 })
 
 /** 当前是否已在激活页(同源 / jpackage 与 Tauri 本地来源下,激活页 pathname 均为 /activate) */
@@ -19,6 +24,13 @@ request.interceptors.request.use((config) => {
   config.baseURL = apiBase
   Object.assign(config.headers, authHeaders())
   config.params = { ...config.params, _t: Date.now() }
+  // 元数据浏览/回源统一走 /datasources/{id}/… GET:默认 30s 对慢库(尤其 DPA REST 整库结构)偏短,
+  // 未显式指定超时的请求放宽到 130s;下载类显式 timeout:0、长任务显式 timeout 都保持原值
+  if ((config.method || 'get').toLowerCase() === 'get'
+    && (config.timeout == null || config.timeout === DEFAULT_TIMEOUT)
+    && DATASOURCE_READ_URL.test(config.url || '')) {
+    config.timeout = DATASOURCE_READ_TIMEOUT
+  }
   return config
 })
 

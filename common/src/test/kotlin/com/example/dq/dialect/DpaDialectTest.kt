@@ -95,14 +95,14 @@ class DpaDialectTest {
     }
 
     @Test
-    fun `listTables 走 REST 批量清单并合并中文名与描述`() {
+    fun `listTables 走 REST 轻量表头清单并合并中文名与描述`() {
         val root = bulkRoot("""[
             {"name":"t2","friendlyName":"","description":null,"columns":[]},
             {"name":"t1","friendlyName":"表一","description":"表一描述","columns":[]},
             {"name":"t3","friendlyName":"","description":"只有描述","columns":[]}
         ]""")
         val d = fixtureDialect { path ->
-            assertTrue(path.contains("pageSize=100") && path.contains("returnColumn=true"), path)
+            assertTrue(path.contains("pageSize=100") && path.contains("returnColumn=false"), path)
             root
         }
         val tables = d.listTables(mockk(relaxed = true), "default")
@@ -124,7 +124,10 @@ class DpaDialectTest {
             {"name":"t1","columns":[{"name":"a","type":"bigint"},{"name":"b","type":"string"}]},
             {"name":"t2","columns":[{"name":"c","type":"double"}]}
         ]""")
-        val colsD = fixtureDialect { bulk }
+        val colsD = fixtureDialect { path ->
+            assertTrue(path.contains("returnColumn=true"), path)
+            bulk
+        }
         assertEquals(3L, colsD.countColumns(mockk(relaxed = true), "default"))
         val schemaCols = colsD.listSchemaColumns(mockk(relaxed = true), "default")
         assertEquals(listOf("t1.a", "t1.b", "t2.c"), schemaCols.map { it.table + "." + it.name })

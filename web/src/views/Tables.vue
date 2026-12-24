@@ -623,38 +623,48 @@ const filteredTables = computed(() => {
   return list
 })
 
+// 递增加载序号:表清单刷新与单独回源的字段总数都可能并发回来,只认最新一轮
+let loadSeq = 0
+
 async function load(refresh = false) {
+  const seq = ++loadSeq
   loading.value = true
   cacheFallback.value = false
+  columnCount.value = null
   try {
     const base = `/datasources/${dsId}/schemas/${encodeURIComponent(schema)}`
     // refresh=true 时表清单强制从业务库拉最新结构并覆盖本地缓存;其余数据为本地 H2/实时查询,不受 refresh 影响
     const q = dbQuery()
     const tablesUrl = `${base}/tables${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`
     // 最新扫描映射/表说明查的是本地 H2,失败时仅影响表名是否可点与说明展示,不阻塞表列表
-    // 字段总数走业务库元数据,失败时也不阻塞表列表(显示 -)
-    const [tablesResp, latest, tableDocs, colCount, tagMap, collects, systemMap] = await Promise.all([
+    const [tablesResp, latest, tableDocs, tagMap, collects, systemMap] = await Promise.all([
       // 取原始响应以读取降级响应头 X-Dq-Cache-Fallback(数据源不可达时后端返回本地缓存)
       request.get(tablesUrl, { _raw: true }),
       request.get(`${base}/latest-scan-jobs${dbQuery()}`).catch(() => ({})),
       request.get(`${base}/table-docs${dbQuery()}`).catch(() => ({})),
-      request.get(`${base}/column-count${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`).catch(() => null),
       request.get(`${base}/table-tags${dbQuery()}`).catch(() => ({})),
       request.get(`${base}/manual-collects${dbQuery()}`).catch(() => ({})),
       request.get(`${base}/table-systems${dbQuery()}`).catch(() => ({}))
     ])
+    if (seq !== loadSeq) return
     tables.value = tablesResp.data || []
     cacheFallback.value = tablesResp.headers?.['x-dq-cache-fallback'] === 'true'
     latestScans.value = latest || {}
     docs.value = tableDocs || {}
-    columnCount.value = colCount
     tableTags.value = tagMap || {}
     collectMap.value = collects || {}
     tableSystems.value = systemMap || {}
+    // 字段总数需业务库元数据(DPA 还要拉整库字段),是可选统计:独立回源、静默失败,
+    // 不阻塞表清单渲染;超时/失败就显示 -,不再弹「操作失败」盖住已加载的表
+    request.get(`${base}/column-count${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`, { _silent: true })
+      .then((count) => { if (seq === loadSeq) columnCount.value = count })
+      .catch(() => {})
   } finally {
-    loading.value = false
-    // 数据到位后布局可能变化(汇总条出现),重算表格最大高度
-    nextTick(updateTableMaxHeight)
+    if (seq === loadSeq) {
+      loading.value = false
+      // 数据到位后布局可能变化(汇总条出现),重算表格最大高度
+      nextTick(updateTableMaxHeight)
+    }
   }
 }
 

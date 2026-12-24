@@ -32,6 +32,9 @@ import java.time.Duration
  * 私有化部署一个项目只有一个 namespace_id,不参与过滤;没有真实库/schema 分层,
  * 统一用一个虚拟 schema [SCHEMA_NAME] 承接 dq-tool 的库→表层级。
  *
+ * 表清单(表名/中文名/描述)用 `returnColumn=false`;只有确实需要字段的路径
+ * (字段清单/字段总数)才带 `returnColumn=true`,避免整库字段大报文拖慢表列表首屏。
+ *
  * 执行层已知限制(见 docs/plans/数据中台接入调研与确认清单.md):
  * - 查询引擎是 Hive 解析器:标识符必须用反引号(双引号被当字符串字面量 → PARSER-0001);
  * - 只能 createStatement + executeQuery,不能 prepareStatement(会抛 NotImplementedException);
@@ -84,7 +87,7 @@ open class DpaDialect : AbstractDialect() {
 
     @Throws(SQLException::class)
     override fun listTables(conn: Connection, schema: String): List<TableStat> =
-        fetchAllTables(conn).map { t ->
+        fetchAllTables(conn, includeColumns = false).map { t ->
             TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
         }
 
@@ -233,12 +236,16 @@ open class DpaDialect : AbstractDialect() {
         val columns: List<DpaColumn>,
     )
 
-    private fun fetchAllTables(conn: Connection): List<DpaTable> {
+    /**
+     * 拉取全部表。表列表只需表头(名称/中英文说明),用 returnColumn=false 避免把整库字段
+     * 一并拉回;需要字段的调用(countColumns/listSchemaColumns)才传 includeColumns=true。
+     */
+    private fun fetchAllTables(conn: Connection, includeColumns: Boolean = true): List<DpaTable> {
         val all = LinkedHashMap<String, DpaTable>()
         var page = 1
         var totalPages = 1
         while (page <= totalPages) {
-            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=$BULK_PAGE_SIZE&pageNum=$page&returnColumn=true")
+            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=$BULK_PAGE_SIZE&pageNum=$page&returnColumn=$includeColumns")
             val data = root.path("data")
             if (data.isArray) {
                 for (n in data) {
