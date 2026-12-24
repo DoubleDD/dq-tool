@@ -4,6 +4,7 @@ import com.example.dq.model.ColumnMeta
 import com.example.dq.model.DbType
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.sql.Connection
+import java.sql.DatabaseMetaData
+import java.sql.ResultSet
 import java.sql.Types
 
 /** 数据中台 dpa-jdbc 方言:URL 识别、Hive 反引号、元数据 REST 解析与统计 SQL 的 COALESCE 兜底 */
@@ -115,10 +118,30 @@ class DpaDialectTest {
     }
 
     @Test
-    fun `countTablesBySchema 轻量读取 totalElements 且 countColumns 汇总批量字段`() {
-        val countRoot = om.readTree("""{"code":200,"totalElements":41,"totalPages":1,"data":[]}""")
-        val countD = fixtureDialect { countRoot }
-        assertEquals(mapOf("default" to 41), countD.countTablesBySchema(mockk(relaxed = true)))
+    fun `countTablesBySchema 与 listTables 并集口径一致且 countColumns 汇总批量字段`() {
+        val restRoot = bulkRoot("""[
+            {"name":"t1","friendlyName":"表一","columns":[]},
+            {"name":"t2","columns":[]}
+        ]""")
+        val conn = mockk<Connection>(relaxed = true)
+        val meta = mockk<DatabaseMetaData>(relaxed = true)
+        val rs = mockk<ResultSet>(relaxed = true)
+        every { conn.metaData } returns meta
+        every { meta.getTables(null, null, "%", null) } returns rs
+        every { rs.getString("REMARKS") } returns ""
+        every { rs.next() } returnsMany listOf(true, true, false)
+        every { rs.getString("TABLE_NAME") } returnsMany listOf("t2", "t3")
+        val d = fixtureDialect { restRoot }
+
+        // 数据资源 REST 只有 t1/t2,标准 JDBC shares 多出 t3:listTables 并集应含三张
+        val merged = d.listTables(conn, "default")
+        assertEquals(listOf("t1", "t2", "t3"), merged.map { it.name })
+        assertEquals("表一", merged[0].comment)
+
+        // countTablesBySchema 必须走同一个并集口径,不能退回 REST totalElements=2
+        every { rs.next() } returnsMany listOf(true, true, false)
+        every { rs.getString("TABLE_NAME") } returnsMany listOf("t2", "t3")
+        assertEquals(mapOf("default" to 3), d.countTablesBySchema(conn))
 
         val bulk = bulkRoot("""[
             {"name":"t1","columns":[{"name":"a","type":"bigint"},{"name":"b","type":"string"}]},

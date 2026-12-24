@@ -101,25 +101,57 @@ open class DpaDialect : AbstractDialect() {
 
     @Throws(SQLException::class)
     override fun listTables(conn: Connection, schema: String): List<TableStat> {
-        shadowStandardRead("listTables", conn) { standardListTables(it) }
-        return restRead("listTables") {
-            fetchAllTables(conn, includeColumns = false).map { t ->
-                TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
+        var rest: List<TableStat>? = null
+        var restError: Exception? = null
+        try {
+            rest = restRead("listTables") {
+                fetchAllTables(conn, includeColumns = false).map { t ->
+                    TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
+                }
             }
+        } catch (e: Exception) {
+            restError = e
         }
+
+        // 数据资源列表(/resources/tables)在现场可能少于中台共享表;标准 JDBC getTables 走 shares 接口,
+        // 与 DBeaver 同源。两路取并集:其余 REST 表保留注释,shares 独有的表也要出现在表列表里。
+        var standard: List<TableStat>? = null
+        var standardError: Exception? = null
+        val standardStarted = System.nanoTime()
+        try {
+            standard = standardListTables(conn)
+            DpaJdbcLog.logger.info(
+                "DPA 表清单 standard-jdbc 成功: count={} 耗时={}ms",
+                standard.size, elapsedMs(standardStarted))
+        } catch (e: Exception) {
+            standardError = e
+            DpaJdbcLog.logger.warn(
+                "DPA 表清单 standard-jdbc 失败: 耗时={}ms: {}",
+                elapsedMs(standardStarted), e.message ?: e.javaClass.simpleName, e)
+        }
+        if (rest == null && standard == null) {
+            throw restError ?: standardError ?: SQLException("数据中台表清单读取失败")
+        }
+
+        val byName = LinkedHashMap<String, TableStat>()
+        rest?.forEach { t -> t.name?.let { byName.putIfAbsent(it, t) } }
+        var standardOnly = 0
+        standard?.forEach { t ->
+            val name = t.name ?: return@forEach
+            if (byName.putIfAbsent(name, t) == null) standardOnly++
+        }
+        val merged = byName.values.sortedBy { it.name }
+        DpaJdbcLog.logger.info(
+            "DPA 表清单合并: rest-api={} standard-jdbc={} standard-only={} 合计={}",
+            rest?.size ?: -1, standard?.size ?: -1, standardOnly, merged.size)
+        return merged
     }
 
     @Throws(SQLException::class)
     override fun countTablesBySchema(conn: Connection): Map<String, Int> {
-        shadowStandardRead("countTablesBySchema", conn) {
-            mapOf(SCHEMA_NAME to standardListTables(it).size)
-        }
+        // 必须与 listTables 的并集口径一致,否则库列表表数量会少于实际表列表
         return restRead("countTablesBySchema") {
-            // 轻量: 只取 totalElements(不拉整榜表+字段)
-            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=1&pageNum=1")
-            val total = root.path("totalElements").takeIf { it.isNumber }?.asInt()
-            val count = total ?: root.path("data").size()
-            mapOf(SCHEMA_NAME to count)
+            mapOf(SCHEMA_NAME to listTables(conn, SCHEMA_NAME).size)
         }
     }
 
