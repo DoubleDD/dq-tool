@@ -14,7 +14,6 @@ import com.example.dq.repository.MetaCacheRepository
 import com.example.dq.repository.SchemaStatRepository
 import com.example.dq.util.CryptoUtil
 import com.example.dq.util.DpaJdbcLog
-import com.example.dq.util.DpaWebSocketProbe
 import com.example.dq.util.JdbcUrlRewriter
 import com.example.dq.util.SqlLogConnection
 import com.zaxxer.hikari.HikariConfig
@@ -173,8 +172,6 @@ class DataSourceService(
             val ssl = detectSsl(url)
             withFirstConnectable(dialect, url, req.username, req.password,
                 onConnectMs = { connectMs = it }, purpose = "测试连接", datasourceId = req.id) { conn ->
-                // dpa-jdbc 的 SQL 走独立 WebSocket 通道;HTTP 登录成功不代表能查数,测连阶段先验证握手
-                if (type == DbType.DPA) DpaWebSocketProbe.probe(conn, req.id)
                 val meta = conn.metaData
                 TestConnectionResult(
                     // 个别驱动(如 dpa-jdbc)的 databaseProductVersion 会额外执行 SQL,失败时只缺展示字段,不影响测连
