@@ -59,6 +59,17 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: web
 
+      # dpa-jdbc 原始 fat jar 不入库，从专用 Release 资产下载到仓库根目录并校验 SHA-256
+      - name: Download dpa-jdbc driver
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download driver-dpa-jdbc-1.0-SNAPSHOT --repo ${{ github.repository }} --pattern dpa-jdbc-1.0-SNAPSHOT-all.jar --dir . --clobber
+          $expected = '540bc943ba7b5433e91c6026449cbee12d2cf460bb7f0df9accdcf170de41f17'
+          $actual = (Get-FileHash dpa-jdbc-1.0-SNAPSHOT-all.jar -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "dpa-jdbc 驱动校验失败: $actual" }
+
       - name: Build portable zip
         run: scripts\package-win.bat
 
@@ -125,6 +136,17 @@ jobs:
       - name: Install tauri dependencies
         run: pnpm install --frozen-lockfile
         working-directory: tauri
+
+      # dpa-jdbc 原始 fat jar 不入库，从专用 Release 资产下载到仓库根目录并校验 SHA-256
+      - name: Download dpa-jdbc driver
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download driver-dpa-jdbc-1.0-SNAPSHOT --repo ${{ github.repository }} --pattern dpa-jdbc-1.0-SNAPSHOT-all.jar --dir . --clobber
+          $expected = '540bc943ba7b5433e91c6026449cbee12d2cf460bb7f0df9accdcf170de41f17'
+          $actual = (Get-FileHash dpa-jdbc-1.0-SNAPSHOT-all.jar -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "dpa-jdbc 驱动校验失败: $actual" }
 
       # 签名私钥/空密码由 scripts\package-tauri-win.bat 自行注入(私钥入库 scripts/updater-private.key,
       # 见 tauri/AGENTS.md);GitHub Actions 默认 CI=true,tauri CLI 按空密码签名不交互询问
@@ -234,6 +256,17 @@ jobs:
       - name: Install tauri dependencies
         run: pnpm install --frozen-lockfile
         working-directory: tauri
+
+      # dpa-jdbc 原始 fat jar 不入库，从专用 Release 资产下载到仓库根目录并校验 SHA-256
+      - name: Download dpa-jdbc driver
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download driver-dpa-jdbc-1.0-SNAPSHOT --repo ${{ github.repository }} --pattern dpa-jdbc-1.0-SNAPSHOT-all.jar --dir . --clobber
+          $expected = '540bc943ba7b5433e91c6026449cbee12d2cf460bb7f0df9accdcf170de41f17'
+          $actual = (Get-FileHash dpa-jdbc-1.0-SNAPSHOT-all.jar -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "dpa-jdbc 驱动校验失败: $actual" }
 
       # 用 cmd 跑 .bat(同 windows-tauri:pwsh 步骤默认不检查 $LASTEXITCODE,批处理失败会被静默吞掉)
       - name: Build portable zip
