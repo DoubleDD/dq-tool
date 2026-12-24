@@ -5,6 +5,8 @@ import com.example.dq.model.DbType
 import com.example.dq.model.IndexMeta
 import com.example.dq.model.SchemaColumn
 import com.example.dq.model.TableStat
+import com.example.dq.util.DpaJdbcLog
+import com.example.dq.util.SqlLogConnection
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import java.net.URI
@@ -168,29 +170,46 @@ open class DpaDialect : AbstractDialect() {
 
     /** 读取数据中台 REST 的根 JSON({code,totalPages,totalElements,data})。测试子类覆盖,不发真实 HTTP */
     internal open fun metadataRoot(conn: Connection, path: String): JsonNode {
-        val ctx = httpContext(conn)
-        val req = HttpRequest.newBuilder(URI.create(ctx.base + path))
-            .header("x-token", ctx.token)
-            .header("Content-Type", "application/json; charset=UTF-8")
-            .timeout(Duration.ofSeconds(120))
-            .GET().build()
-        val resp = try {
-            HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            throw SQLException("数据中台元数据接口被中断: $path", e)
+        val started = System.nanoTime()
+        val dsId = (SqlLogConnection.metaContextOf(conn) as? MetaReadContext)?.datasourceId?.toString() ?: "-"
+        var url = path
+        try {
+            val ctx = httpContext(conn)
+            url = ctx.base + path
+            // 与 JDBC 建连共用 dpa.jdbc 日志,超时/挂起时至少能看到「请求开始」这一条与目标地址
+            DpaJdbcLog.logger.info("DPA JDBC REST 请求开始: datasourceId={} GET {}", dsId, url)
+            val req = HttpRequest.newBuilder(URI.create(url))
+                .header("x-token", ctx.token)
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .timeout(Duration.ofSeconds(120))
+                .GET().build()
+            val resp = try {
+                HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw SQLException("数据中台元数据接口被中断: $path", e)
+            } catch (e: Exception) {
+                throw SQLException("数据中台元数据接口请求失败: $path: ${e.message}", e)
+            }
+            if (resp.statusCode() != 200) throw SQLException("数据中台元数据接口返回 HTTP ${resp.statusCode()}: $path")
+            val root = try {
+                JSON.readTree(resp.body())
+            } catch (e: Exception) {
+                throw SQLException("数据中台元数据接口返回非 JSON: $path", e)
+            }
+            val code = root.path("code").asText()
+            if (code != "200") throw SQLException("数据中台元数据接口失败[$code]: ${root.path("error").asText()}")
+            DpaJdbcLog.logger.info(
+                "DPA JDBC REST 请求成功: datasourceId={} GET {} HTTP {} code={} 耗时={}ms 响应={}字节",
+                dsId, url, resp.statusCode(), code, (System.nanoTime() - started) / 1_000_000, resp.body().length)
+            return root
         } catch (e: Exception) {
-            throw SQLException("数据中台元数据接口请求失败: $path: ${e.message}", e)
+            DpaJdbcLog.logger.warn(
+                "DPA JDBC REST 请求失败: datasourceId={} GET {} 耗时={}ms: {}",
+                dsId, url, (System.nanoTime() - started) / 1_000_000,
+                e.message ?: e.javaClass.simpleName, e)
+            throw e
         }
-        if (resp.statusCode() != 200) throw SQLException("数据中台元数据接口返回 HTTP ${resp.statusCode()}: $path")
-        val root = try {
-            JSON.readTree(resp.body())
-        } catch (e: Exception) {
-            throw SQLException("数据中台元数据接口返回非 JSON: $path", e)
-        }
-        val code = root.path("code").asText()
-        if (code != "200") throw SQLException("数据中台元数据接口失败[$code]: ${root.path("error").asText()}")
-        return root
     }
 
     private data class DpaHttpContext(val base: String, val token: String)

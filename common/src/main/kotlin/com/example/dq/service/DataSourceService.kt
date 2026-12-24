@@ -13,6 +13,7 @@ import com.example.dq.repository.DataSourceRepository
 import com.example.dq.repository.MetaCacheRepository
 import com.example.dq.repository.SchemaStatRepository
 import com.example.dq.util.CryptoUtil
+import com.example.dq.util.DpaJdbcLog
 import com.example.dq.util.JdbcUrlRewriter
 import com.example.dq.util.SqlLogConnection
 import com.zaxxer.hikari.HikariConfig
@@ -169,7 +170,8 @@ class DataSourceService(
         var connectMs = 0L
         return withOptionalTunnel(req) { url ->
             val ssl = detectSsl(url)
-            withFirstConnectable(dialect, url, req.username, req.password, { connectMs = it }) { conn ->
+            withFirstConnectable(dialect, url, req.username, req.password,
+                onConnectMs = { connectMs = it }, purpose = "测试连接", datasourceId = req.id) { conn ->
                 val meta = conn.metaData
                 TestConnectionResult(
                     // 个别驱动(如 dpa-jdbc)的 databaseProductVersion 会额外执行 SQL,失败时只缺展示字段,不影响测连
@@ -204,7 +206,8 @@ class DataSourceService(
             throw SQLException("JDBC 驱动未加载: " + dialect.driverClassName(), e)
         }
         return withOptionalTunnel(req) { url ->
-            withFirstConnectable(dialect, url, req.username, req.password) { conn ->
+            withFirstConnectable(dialect, url, req.username, req.password,
+                purpose = "库列表预览", datasourceId = req.id) { conn ->
                 // 单库方言的「库」就是 schema 列表(MySQL 的 schema 即库),口径与 MetadataService.listDatabases 共用
                 dialect.listDatabasesOrSchemas(conn)
             }
@@ -224,17 +227,36 @@ class DataSourceService(
     @Throws(SQLException::class)
     private fun <T> withFirstConnectable(
         dialect: DbDialect, url: String, username: String?, password: String?,
-        onConnectMs: (Long) -> Unit = {}, block: (Connection) -> T,
+        onConnectMs: (Long) -> Unit = {}, purpose: String = "一次性连接", datasourceId: Long? = null,
+        block: (Connection) -> T,
     ): T {
         var lastError: SQLException? = null
-        for (candidate in dialect.connectionUrlCandidates(url)) {
+        val candidates = dialect.connectionUrlCandidates(url)
+        val dpa = dialect.type() == DbType.DPA
+        for ((index, candidate) in candidates.withIndex()) {
+            val started = System.nanoTime()
+            var connected = false
+            if (dpa) DpaJdbcLog.logger.info(
+                "DPA JDBC {} 开始: datasourceId={} 候选={}/{} jdbcUrl={} user={} caller={}",
+                purpose, datasourceId?.toString() ?: "未保存/临时", index + 1, candidates.size,
+                DpaJdbcLog.maskJdbcUrl(candidate), username, DpaJdbcLog.caller())
             try {
-                val start = System.nanoTime()
-                SqlLogConnection.wrap(DriverManager.getConnection(candidate, connectionProps(dialect, username, password))).use { conn ->
-                    onConnectMs((System.nanoTime() - start) / 1_000_000)
+                val raw = DriverManager.getConnection(candidate, connectionProps(dialect, username, password))
+                connected = true
+                if (dpa) DpaJdbcLog.logger.info(
+                    "DPA JDBC {} 已建连: datasourceId={} 候选={}/{} 耗时={}ms",
+                    purpose, datasourceId?.toString() ?: "未保存/临时", index + 1, candidates.size,
+                    (System.nanoTime() - started) / 1_000_000)
+                SqlLogConnection.wrap(raw).use { conn ->
+                    onConnectMs((System.nanoTime() - started) / 1_000_000)
                     return block(conn)
                 }
             } catch (e: SQLException) {
+                if (dpa) DpaJdbcLog.logger.warn(
+                    "DPA JDBC {} {}: datasourceId={} 候选={}/{} 耗时={}ms: {}",
+                    purpose, if (connected) "连接使用失败" else "连接失败",
+                    datasourceId?.toString() ?: "未保存/临时", index + 1, candidates.size,
+                    (System.nanoTime() - started) / 1_000_000, e.message ?: e.javaClass.simpleName, e)
                 lastError = e
             }
         }
@@ -263,9 +285,28 @@ class DataSourceService(
      */
     @Throws(SQLException::class)
     fun getConnection(datasourceId: Long, database: String? = null): Connection {
-        val dialect = dialectFactory.get(get(datasourceId).dbType!!)
+        val dsConfig = get(datasourceId)
+        val dialect = dialectFactory.get(dsConfig.dbType!!)
+        val dpa = dialect.type() == DbType.DPA
         val db = if (dialect.supportsMultiDatabase()) resolveDatabase(datasourceId, database) else null
-        val raw = pools.computeIfAbsent("$datasourceId|${db ?: ""}") { createPool(datasourceId, db) }.connection
+        val poolKey = "$datasourceId|${db ?: ""}"
+        val started = System.nanoTime()
+        if (dpa) DpaJdbcLog.logger.info(
+            "DPA JDBC 获取连接 开始: datasourceId={} name={} jdbcUrl={} user={} database={} pool={} caller={}",
+            datasourceId, dsConfig.name, DpaJdbcLog.maskJdbcUrl(dsConfig.jdbcUrl), dsConfig.username,
+            db ?: "-", poolKey, DpaJdbcLog.caller())
+        val raw = try {
+            pools.computeIfAbsent(poolKey) { createPool(datasourceId, db) }.connection
+        } catch (e: Throwable) {
+            if (dpa) DpaJdbcLog.logger.warn(
+                "DPA JDBC 获取连接 失败: datasourceId={} pool={} 耗时={}ms: {}",
+                datasourceId, poolKey, (System.nanoTime() - started) / 1_000_000,
+                e.message ?: e.javaClass.simpleName, e)
+            throw e
+        }
+        if (dpa) DpaJdbcLog.logger.info(
+            "DPA JDBC 获取连接 成功: datasourceId={} pool={} 耗时={}ms",
+            datasourceId, poolKey, (System.nanoTime() - started) / 1_000_000)
         // 建默认池后 defaultCatalogs 才就绪,重取目标库写入 MetaReadContext,避免首次建池时 dbName 落空("")
         // 触发 MetaReadCachingDialect.listSchemas 把 schema 名写进多库方言的库清单槽位(meta_database db_name='')
         val resolvedDb = if (dialect.supportsMultiDatabase()) resolveDatabase(datasourceId, database) else null
@@ -282,6 +323,7 @@ class DataSourceService(
     private fun createPool(datasourceId: Long, database: String?): HikariDataSource {
         val c = get(datasourceId)
         val dialect = dialectFactory.get(c.dbType!!)
+        val dpa = dialect.type() == DbType.DPA
         val hc = HikariConfig()
         hc.poolName = if (database.isNullOrBlank()) "ds-$datasourceId" else "ds-$datasourceId-$database"
         // 启用 SSH 隧道时经长驻隧道连接:URL 改写为本地转发端口,隧道随 evictPool 关闭
@@ -312,11 +354,17 @@ class DataSourceService(
         hc.connectionTimeout = 30_000
         hc.idleTimeout = 300_000
         hc.maxLifetime = 1_800_000
-        val ds = HikariDataSource(hc)
-        // 连接池归还连接不重置 catalog,记录默认库供 useDatabase 回落,避免串库。
-        // 只给默认池(database 为空)记录:显式库分池(Kingbase 改写 URL 指向目标库)的 catalog 是目标库,
-        // 记入会让 resolveDatabase 的「默认库」随建池顺序漂移
+        val started = System.nanoTime()
+        if (dpa) DpaJdbcLog.logger.info(
+            "DPA JDBC 建池 开始: datasourceId={} name={} pool={} jdbcUrl={} user={} maxPoolSize={} connectionTimeoutMs={} caller={}",
+            datasourceId, c.name, hc.poolName, DpaJdbcLog.maskJdbcUrl(hc.jdbcUrl), c.username,
+            hc.maximumPoolSize, hc.connectionTimeout, DpaJdbcLog.caller())
+        var ds: HikariDataSource? = null
         try {
+            ds = HikariDataSource(hc)
+            // 连接池归还连接不重置 catalog,记录默认库供 useDatabase 回落,避免串库。
+            // 只给默认池(database 为空)记录:显式库分池(Kingbase 改写 URL 指向目标库)的 catalog 是目标库,
+            // 记入会让 resolveDatabase 的「默认库」随建池顺序漂移
             ds.connection.use { conn ->
                 // 部分驱动(如 Oracle)没有 catalog 概念,getCatalog() 返回 null/空白,不写入 defaultCatalogs
                 val catalog = if (database.isNullOrBlank()) conn.catalog else null
@@ -325,9 +373,23 @@ class DataSourceService(
                 }
             }
         } catch (e: SQLException) {
-            ds.close()
+            runCatching { ds?.close() }
+            if (dpa) DpaJdbcLog.logger.warn(
+                "DPA JDBC 建池 失败: datasourceId={} pool={} 耗时={}ms: {}",
+                datasourceId, hc.poolName, (System.nanoTime() - started) / 1_000_000,
+                e.message ?: e.javaClass.simpleName, e)
             throw IllegalStateException("数据源连接失败: $datasourceId", e)
+        } catch (e: Throwable) {
+            runCatching { ds?.close() }
+            if (dpa) DpaJdbcLog.logger.warn(
+                "DPA JDBC 建池 失败: datasourceId={} pool={} 耗时={}ms: {}",
+                datasourceId, hc.poolName, (System.nanoTime() - started) / 1_000_000,
+                e.message ?: e.javaClass.simpleName, e)
+            throw e
         }
+        if (dpa) DpaJdbcLog.logger.info(
+            "DPA JDBC 建池 成功: datasourceId={} pool={} 耗时={}ms",
+            datasourceId, hc.poolName, (System.nanoTime() - started) / 1_000_000)
         return ds
     }
 
