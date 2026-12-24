@@ -1,5 +1,16 @@
 # 更新日志
 
+## 2.0.27 (2026-12-24)
+
+### 修复
+
+- **数据中台 dpa-jdbc 表清单读取超时**:表清单只拉表头(`returnColumn=false`),不再把整库字段一并取回;数据源维度元数据 GET 默认超时由 30s 放宽到 130s(对齐后端 DPA REST 单次 120s);表列表「字段数量」改为独立静默加载,不再阻塞表清单或超时弹出「操作失败」。
+- **dpa-jdbc 现场连接排查无日志**:新增专用 logger `com.example.dq.dpa.jdbc`,建池、`getConnection` 借出、测试连接/库列表预览一次性试连、每次元数据 REST 都记「开始/成功/失败 + 耗时 + 调用方」;失败带异常栈进错误中心,JDBC URL 的敏感参数先脱敏,不记录密码/RSA 私钥/x-token。
+
+### 新增
+
+- **DPA 元数据 REST / 标准 JDBC 双读对照(现场排查)**:元数据读取保持 REST 主路径不变,同时另开池化连接用通用 `AbstractDialect`/`DatabaseMetaData` 标准 JDBC 读法并行再读一遍并记成败/条数/耗时(`dpa-meta-dual` 线程、最多 2 条影子连接,失败只告警不影响主路径);整库字段标准 JDBC 先 `getTables` 再逐表 `getColumns`,避开 dpa-jdbc 传 `table=null` 的空指针。日志搜「DPA 元数据双读」即可对比两条链路。
+
 ## 2.0.26 (2026-12-24)
 
 ### 新增
