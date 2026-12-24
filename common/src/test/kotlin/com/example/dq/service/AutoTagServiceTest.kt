@@ -10,6 +10,7 @@ import com.example.dq.model.ScanColumnView
 import com.example.dq.model.ScanStatus
 import com.example.dq.model.TagSource
 import com.example.dq.repository.AiConfigRepository
+import com.example.dq.repository.AiDataWhitelistRepository
 import com.example.dq.repository.DataSourceRepository
 import com.example.dq.repository.Jdbc
 import com.example.dq.repository.MetaCacheRepository
@@ -71,7 +72,7 @@ class AutoTagServiceTest {
 
     private val configuredAi = AiDefaults(apiKey = "k", baseUrl = "http://localhost:1/v1", model = "m")
 
-    private fun newService(ai: AiDefaults): AutoTagService {
+    private fun newService(ai: AiDefaults, endpointGuard: AiEndpointGuard? = null): AutoTagService {
         val config = AppConfig(dataDir = Files.createTempDirectory("dq-autotag"), ai = ai)
         val crypto = CryptoUtil(config)
         val dsRepo = DataSourceRepository(jdbc)
@@ -79,7 +80,7 @@ class AutoTagServiceTest {
         return AutoTagService(
             AiConfigService(AiConfigRepository(jdbc), crypto, config, AiService()),
             AiService(), tagService, tagRepo, scanRepo, TableDocRepository(jdbc),
-            dataSourceService, DialectFactory, ScanAiTracker(scanRepo)
+            dataSourceService, DialectFactory, ScanAiTracker(scanRepo), endpointGuard = endpointGuard
         ) { _, _, prompt, _ ->
             chatCalls.add(prompt)
             chatError?.let { throw it }
@@ -257,6 +258,54 @@ class AutoTagServiceTest {
         assertEquals(1, chatCalls.size)
         assertFalse(tagRepo.hasUserTag(dsId, "", "s1", "t1"))
         assertFalse(tagRepo.hasUserTag(dsId, "", "s1", "t2"))
+    }
+
+    // ---------- 行级业务数据外发地址校验(仅这 3 个敏感点之一:扫描后自动打标) ----------
+
+    @Test
+    fun `公网地址未白名单时不调用模型也不抽样`() {
+        val guard = AiEndpointGuard(AiDataWhitelistRepository(jdbc))
+        val service = newService(
+            AiDefaults(apiKey = "k", baseUrl = "http://203.0.113.10:30001/v1", model = "m"), guard)
+        tagService.create("订单", null)
+        chatAnswer = "订单"
+        val (jobId, tableId) = newDoneTable("t_order")
+
+        service.runSafely(scanRepo.findJob(jobId)!!, tableId)
+
+        assertTrue(chatCalls.isEmpty())
+        assertFalse(tagRepo.hasUserTag(dsId, "", "s1", "t_order"))
+    }
+
+    @Test
+    fun `公网地址加入白名单后允许调用模型`() {
+        val guard = AiEndpointGuard(AiDataWhitelistRepository(jdbc))
+        guard.replaceWhitelist(listOf("203.0.113.10"))
+        val service = newService(
+            AiDefaults(apiKey = "k", baseUrl = "http://203.0.113.10:30001/v1", model = "m"), guard)
+        tagService.create("订单", null)
+        chatAnswer = "订单"
+        val (jobId, tableId) = newDoneTable("t_order")
+
+        service.runSafely(scanRepo.findJob(jobId)!!, tableId)
+
+        assertEquals(1, chatCalls.size)
+        assertTrue(tagRepo.hasUserTag(dsId, "", "s1", "t_order"))
+    }
+
+    @Test
+    fun `私网地址默认放行`() {
+        val guard = AiEndpointGuard(AiDataWhitelistRepository(jdbc))
+        val service = newService(
+            AiDefaults(apiKey = "k", baseUrl = "http://10.0.0.8:30001/v1", model = "m"), guard)
+        tagService.create("订单", null)
+        chatAnswer = "订单"
+        val (jobId, tableId) = newDoneTable("t_order")
+
+        service.runSafely(scanRepo.findJob(jobId)!!, tableId)
+
+        assertEquals(1, chatCalls.size)
+        assertTrue(tagRepo.hasUserTag(dsId, "", "s1", "t_order"))
     }
 
     // ---------- autoTagMode 三模式 ----------

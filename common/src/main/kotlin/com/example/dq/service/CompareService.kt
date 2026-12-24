@@ -128,6 +128,8 @@ class CompareService(
     /** 表清单读取点(位置归一用;默认 MetadataService 缓存优先,测试可注入 fake) */
     private val tablesLister: (datasourceId: Long, db: String?, schema: String) -> List<TableStat> =
         { dsId, db, schema -> metadataService.listTables(dsId, db, schema) },
+    /** 行级业务数据外发前的模型接口地址/白名单校验(仅生产装配注入;单测默认不启用) */
+    private val endpointGuard: AiEndpointGuard? = null,
 ) {
 
     /** 导出件 SHA-256 校验缓存:绝对路径 → (size, mtimeMillis, sha256hex);导出件写后不变,按 size+mtime 失效 */
@@ -3003,6 +3005,11 @@ class CompareService(
                 "未配置大模型,${rawBaseResidue.size} 条基准侧残余与 ${rawTargetResidue.size} 条目标侧残余按未匹配处理",
                 false)
         }
+        val guardDecision = endpointGuard?.check(config.baseUrl)
+        if (guardDecision != null && !guardDecision.allowed) {
+            return AiMatchOutcome(emptyList(),
+                "残余对象未交大模型归一化补配(${guardDecision.reason}),按未匹配处理", false)
+        }
         if (rawBaseResidue.size > LLM_RESIDUE_LIMIT || rawTargetResidue.size > LLM_RESIDUE_LIMIT) {
             return AiMatchOutcome(emptyList(),
                 "残余对象过多(基准 ${rawBaseResidue.size} 条 / 目标 ${rawTargetResidue.size} 条,上限 " +
@@ -3256,6 +3263,11 @@ class CompareService(
         val config = aiConfigService?.findConfig()
             ?: return AiMatchOutcome(match.pairs,
                 "同名对象二轮消歧未执行(未配置大模型,歧义组 ${groups.size} 个/共 $total 条)", false)
+        val guardDecision = endpointGuard?.check(config.baseUrl)
+        if (guardDecision != null && !guardDecision.allowed) {
+            return AiMatchOutcome(match.pairs,
+                "同名对象二轮消歧未执行(${guardDecision.reason})", false)
+        }
         if (total > LLM_RESIDUE_LIMIT) {
             return AiMatchOutcome(match.pairs,
                 "同名对象二轮消歧未执行(参与对象 $total 超过上限 $LLM_RESIDUE_LIMIT)", false)

@@ -3,6 +3,7 @@ package com.example.dq.service
 import com.example.dq.config.AppConfig
 import com.example.dq.model.ColumnMeta
 import com.example.dq.repository.AiConfigRepository
+import com.example.dq.repository.AiDataWhitelistRepository
 import com.example.dq.repository.CompareRepository
 import com.example.dq.repository.Jdbc
 import com.example.dq.repository.SchemaInit
@@ -950,6 +951,99 @@ class CompareMatchTest {
         assertEquals("NAME", result.pairs[0].by)
     }
 
+    // ---------- 行级业务数据外发地址校验(补配/同名消歧两个敏感点) ----------
+
+    /** 独立 H2 上建真实地址校验器(不污染 env 的 H2;白名单可选) */
+    private fun guardWith(hosts: List<String> = emptyList()): AiEndpointGuard {
+        val ds = JdbcDataSource()
+        ds.setURL("jdbc:h2:mem:compare-guard-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1")
+        SchemaInit.run(ds)
+        val guard = AiEndpointGuard(AiDataWhitelistRepository(Jdbc(ds)))
+        if (hosts.isNotEmpty()) guard.replaceWhitelist(hosts)
+        return guard
+    }
+
+    @Test
+    fun `残余补配遇到公网地址未白名单时不调用模型并记说明`() {
+        val base = mapOf(
+            "1" to rowOf("code" to "B-1", "name" to "甲水库"),
+            "2" to rowOf("code" to "B-2", "name" to "乙水库"))
+        val target = mapOf(
+            "T-1" to rowOf("code" to "V-1", "name" to "甲水厍"),
+            "T-2" to rowOf("code" to "V-2", "name" to "乙水厍"))
+        var called = false
+        val env = env(aiConfigured = true, endpointGuard = guardWith(),
+            baseUrl = "http://203.0.113.10:30001/v1") { _, _, _ -> called = true; "[]" }
+        val m = matchObjects(base, target, listOf("code"), listOf("name"), MatchMode.CODE_NAME_LLM)
+
+        val result = env.service.aiMatchResiduesForTest(m, base, target, listOf("code"), listOf("name"))
+
+        assertFalse(called)
+        assertTrue(result.pairs.isEmpty())
+        assertTrue(result.note!!.contains("内网私网地址且未加入数据外发白名单"), result.note)
+    }
+
+    @Test
+    fun `残余补配公网地址加入白名单后允许调用`() {
+        val base = mapOf("1" to rowOf("code" to "B-1", "name" to "甲水库"))
+        val target = mapOf("T-1" to rowOf("code" to "V-1", "name" to "甲水厍"))
+        var called = false
+        val env = env(aiConfigured = true, endpointGuard = guardWith(listOf("203.0.113.10")),
+            baseUrl = "http://203.0.113.10:30001/v1") { _, _, _ -> called = true; """[{"b":1,"t":1}]""" }
+        val m = matchObjects(base, target, listOf("code"), listOf("name"), MatchMode.CODE_NAME_LLM)
+
+        val result = env.service.aiMatchResiduesForTest(m, base, target, listOf("code"), listOf("name"))
+
+        assertTrue(called)
+        assertEquals(1, result.pairs.size)
+        assertEquals("LLM", result.pairs[0].by)
+    }
+
+    @Test
+    fun `同名消歧遇到公网地址未白名单时不调用模型并保留首轮配对`() {
+        val base = linkedMapOf(
+            "B1" to rowOf("code" to "B1", "name" to "石门", "loc" to "葫芦岛"),
+            "B2" to rowOf("code" to "B2", "name" to "石门", "loc" to "朝阳"))
+        val target = linkedMapOf(
+            "T1" to rowOf("code" to null, "name" to "石门", "loc" to "朝阳"),
+            "T2" to rowOf("code" to null, "name" to "石门", "loc" to "葫芦岛"))
+        var called = false
+        val env = env(aiConfigured = true, endpointGuard = guardWith(),
+            baseUrl = "http://203.0.113.10:30001/v1") { _, _, _ -> called = true; "[]" }
+        val m = matchObjects(base, target, listOf("code"), listOf("name"), MatchMode.CODE_NAME_LLM)
+
+        val view = env.service.aiRefineSameNameGroupsForTest(
+            m, base, target, listOf("code"), listOf("name"), listOf("code", "name", "loc"))
+
+        assertFalse(called)
+        assertEquals(m.pairs, view.pairs)
+        assertTrue(view.note!!.contains("同名对象二轮消歧未执行"), view.note)
+        assertTrue(view.note!!.contains("内网私网地址且未加入数据外发白名单"), view.note)
+    }
+
+    @Test
+    fun `同名消歧公网地址加入白名单后允许调用`() {
+        val base = linkedMapOf(
+            "B1" to rowOf("code" to "B1", "name" to "石门", "loc" to "葫芦岛"),
+            "B2" to rowOf("code" to "B2", "name" to "石门", "loc" to "朝阳"))
+        val target = linkedMapOf(
+            "T1" to rowOf("code" to null, "name" to "石门", "loc" to "朝阳"),
+            "T2" to rowOf("code" to null, "name" to "石门", "loc" to "葫芦岛"))
+        var called = false
+        val env = env(aiConfigured = true, endpointGuard = guardWith(listOf("203.0.113.10")),
+            baseUrl = "http://203.0.113.10:30001/v1") { _, _, u ->
+            called = true
+            if (u.contains("石门")) "[{\"g\":1,\"b\":1,\"t\":2},{\"g\":1,\"b\":2,\"t\":1}]" else "[]"
+        }
+        val m = matchObjects(base, target, listOf("code"), listOf("name"), MatchMode.CODE_NAME_LLM)
+
+        val view = env.service.aiRefineSameNameGroupsForTest(
+            m, base, target, listOf("code"), listOf("name"), listOf("code", "name", "loc"))
+
+        assertTrue(called)
+        assertEquals(setOf("B1" to "T2", "B2" to "T1"), view.pairs.map { it.baseKey to it.targetKey }.toSet())
+    }
+
     // ---------- 测试环境 ----------
 
     /** 只为调用补配逻辑的最小 CompareService:真实 H2 上的 AiConfigService + 注入的 fake LLM 调用点 */
@@ -960,6 +1054,8 @@ class CompareMatchTest {
      * aiConfigured=true 时在 H2 里写入 baseUrl/apiKey/model,让 [AiConfigService.findConfig] 返回配置
      */
     private fun env(aiConfigured: Boolean,
+                    endpointGuard: AiEndpointGuard? = null,
+                    baseUrl: String = "http://localhost:9/v1",
                     chat: (AiConfigService.Config, String, String) -> String): Env {
         val ds = JdbcDataSource()
         ds.setURL("jdbc:h2:mem:compare-match-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1")
@@ -970,7 +1066,7 @@ class CompareMatchTest {
             config, mockk(relaxed = true))
         if (aiConfigured) {
             aiConfigService.save(com.example.dq.model.AiConfigRequest(
-                baseUrl = "http://localhost:9/v1", apiKey = "sk-test", model = "deepseek-chat",
+                baseUrl = baseUrl, apiKey = "sk-test", model = "deepseek-chat",
                 peakValleyEnabled = null, peakInputPrice = null, peakOutputPrice = null,
                 valleyInputPrice = null, valleyOutputPrice = null, workPeriods = null,
                 weekendValley = null))
@@ -983,7 +1079,8 @@ class CompareMatchTest {
             systemSettingsService = mockk(relaxed = true),
             tableSystemRepo = mockk(relaxed = true),
             aiConfigService = aiConfigService,
-            aiChat = { c, s, u -> chat(c, s, u) })
+            aiChat = { c, s, u -> chat(c, s, u) },
+            endpointGuard = endpointGuard)
         return Env(service, aiConfigService)
     }
 

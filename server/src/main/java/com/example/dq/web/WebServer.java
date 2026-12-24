@@ -661,6 +661,9 @@ public class WebServer {
         routes.get("/api/ai-config", ctx -> aiCtrl.get().get(ctx));
         routes.put("/api/ai-config", ctx -> aiCtrl.get().save(ctx));
         routes.post("/api/ai-config/test", ctx -> aiCtrl.get().test(ctx));
+        // 模型数据访问主机白名单(仅 AI 配置页隐蔽入口使用;默认仅放行 C 类内网与白名单主机)
+        routes.get("/api/ai-config/data-whitelist", ctx -> aiCtrl.get().getDataWhitelist(ctx));
+        routes.put("/api/ai-config/data-whitelist", ctx -> aiCtrl.get().saveDataWhitelist(ctx));
         // AI 调用 Token/费用统计
         routes.get("/api/ai-usage/stats", ctx -> aiUsageCtrl.get().stats(ctx));
         routes.get("/api/ai-usage/scan-series", ctx -> aiUsageCtrl.get().scanSeries(ctx));
@@ -1108,7 +1111,7 @@ public class WebServer {
         aiTagBatchCtrl.set(new AiTagBatchTaskController(env.getBatchAiTagTaskService()));
         manualCollectCtrl.set(new ManualCollectController(env.getManualCollectService()));
         objectCatalogCtrl.set(new ObjectCatalogController(env.getObjectCatalogService()));
-        aiCtrl.set(new AiConfigController(env.getAiConfigService()));
+        aiCtrl.set(new AiConfigController(env.getAiConfigService(), env.getAiEndpointGuard()));
         aiUsageCtrl.set(new AiUsageController(env.getAiUsageService()));
         settingsCtrl.set(new SystemSettingsController(env.getSystemSettingsService(), browserOpener,
                 env.getConfig().getDataDir()));

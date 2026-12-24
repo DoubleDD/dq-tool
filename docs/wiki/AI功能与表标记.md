@@ -2,6 +2,17 @@
 
 > dq-tool 项目文档,索引见根 [AGENTS.md](../../AGENTS.md)。本文覆盖 AI 表说明、AI 自动打标、表标记与统计。
 
+## 模型数据访问地址校验与白名单(V82)
+
+仅 **可能携带行级业务数据** 的 3 个模型调用点在调用前做接口地址校验(`AiEndpointGuard`):
+扫描后 AI 自动打标(`AutoTagService`,含可能抽样业务数据)、数据比对残余对象归一化补配(`CompareService.aiMatchResidues`)、
+同名对象二轮消歧(`CompareService.aiRefineSameNameGroups`);其余只发元数据的场景(表说明/批量 AI 打标/Word 报告/关系推导/映射预生成/时间字段/佐证字段/字段规范检查/连通测试)不受此校验限制。
+
+- **默认放行**:仅 RFC1918 私网 IPv4(`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`)。域名按 `InetAddress.getAllByName` 的全部解析结果判定,全部属于默认放行范围才放行,任一非安全地址即拦截。
+- **默认拦截**:本机回环(`127.0.0.0/8`、`::1`、`localhost` — 可能是转发公网的本地代理,不算安全)、公网 IP/域名、链路本地等其他地址;地址无法解析或格式非法也拦截。被拦截时**不发起模型请求**,也不读取待发送的抽样业务数据:扫描后自动打标按任务熔断并在日志说明;残余补配按未匹配处理、同名消歧保留首轮配对,均在目标说明(`note`)写明拦截原因。
+- **白名单**:`ai_data_whitelist` 表(V82,`host` 主键)存归一化后的主机名/IP(小写,忽略端口与路径;不接受通配符)。命中白名单优先于 DNS 解析与地址段判定,可放行公网模型服务。接口 `GET/PUT /api/ai-config/data-whitelist`(请求体 `{hosts:[...]}` 整体替换,空列表清空),不随普通 `GET /api/ai-config` 回显;入口为「系统设置 → AI 配置」表单右下角一个几乎与背景同色的小圆点(`AiConfigForm.vue` 的 `.data-guard-dot`,仅技术支持知晓位置),点击后弹窗可「加入当前接口主机」、手工添加/删除主机并保存。
+- **配置来源与生效点**:校验读取业务调用实际使用的有效配置 `baseUrl`(H2 `ai_config` 覆盖 + `application.yml` `ai.*` 默认值兜底);生产装配在 `ServiceEnv` 注入同一 `AiEndpointGuard`(仓储 `AiDataWhitelistRepository`)。校验仅在上述 3 个调用点触发,不影响 `GET /api/ai-config` 的 `available`、`POST /api/ai-config/test` 连通测试与其他元数据类 AI 功能。
+
 ## AI 表说明
 
 大模型(OpenAI 兼容接口)根据表结构生成表用途描述,页面配置接口信息,手动触发生成,也支持手动编辑,结果存 H2;扫描时可勾选「生成表描述」随扫描自动批量生成(见 [扫描与Excel导出](扫描与Excel导出.md))。

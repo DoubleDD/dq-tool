@@ -5,6 +5,7 @@ import com.example.dq.dialect.DialectFactory
 import com.example.dq.discovery.LanDiscoveryService
 import com.example.dq.model.AiScene
 import com.example.dq.repository.AiConfigRepository
+import com.example.dq.repository.AiDataWhitelistRepository
 import com.example.dq.repository.AiTagBatchTaskRepository
 import com.example.dq.repository.AiUsageRepository
 import com.example.dq.repository.CompareAiTraceRepository
@@ -39,6 +40,7 @@ import com.example.dq.scan.InterruptRecovery
 import com.example.dq.scan.ScanAiTracker
 import com.example.dq.scan.ScanExecutor
 import com.example.dq.service.AiConfigService
+import com.example.dq.service.AiEndpointGuard
 import com.example.dq.service.AiService
 import com.example.dq.service.AiUsageService
 import com.example.dq.service.AnnotationTransferService
@@ -131,6 +133,8 @@ class ServiceEnv(val config: AppConfig) {
     val tableSystemRepo = TableSystemRepository(jdbc)
     val tagRepo = TagRepository(jdbc)
     val aiConfigRepo = AiConfigRepository(jdbc)
+    /** 模型数据访问主机白名单(仅 3 个可能携带行级业务数据的调用点校验,见 AiEndpointGuard) */
+    val aiDataWhitelistRepo = AiDataWhitelistRepository(jdbc)
     val aiUsageRepo = AiUsageRepository(aiUsageJdbc)
     /** 比对 AI 判定留痕(与 AI 用量同库 dqaiusage;补配/消歧/映射/时间/佐证逐次调用落行,随任务删除级联清理) */
     val compareAiTraceRepo = CompareAiTraceRepository(aiUsageJdbc)
@@ -175,10 +179,11 @@ class ServiceEnv(val config: AppConfig) {
     val aiUsageService = AiUsageService(aiUsageRepo, aiConfigRepo, config, scanLabelResolver)
     val aiService = AiService(aiUsageService::record)
     val aiConfigService = AiConfigService(aiConfigRepo, crypto, config, aiService)
+    val aiEndpointGuard = AiEndpointGuard(aiDataWhitelistRepo)
     val systemSettingsService = SystemSettingsService(systemSettingsRepo, config)
     val scanAiTracker = ScanAiTracker(scanRepo)
     val autoTagService = AutoTagService(aiConfigService, aiService, tagService, tagRepo, scanRepo,
-        tableDocRepo, dataSourceService, dialectFactory, scanAiTracker)
+        tableDocRepo, dataSourceService, dialectFactory, scanAiTracker, endpointGuard = aiEndpointGuard)
     /** 元数据浏览/缓存编排:缓存优先 + 回源覆盖 + 不可达降级;结构写缓存统一走 metaWriteQueue */
     val metadataService = MetadataService(dataSourceService, dialectFactory, scanRepo, schemaStatRepo, schemaDocRepo, metaCacheRepo)
     /** AI 表说明:表/字段结构复用 metadataService 的缓存优先路径(不再直连业务库绕过缓存) */
@@ -243,7 +248,7 @@ class ServiceEnv(val config: AppConfig) {
         // 报告导出件目录(V65 起 <数据目录>/compare,服务端直存 + checksum 跟踪,「打开」置灰口径用)
         compareDir = config.dataDir.resolve("compare"),
         // AI 判定留痕(补配/消歧/映射/时间/佐证逐次调用落 compare_ai_trace,删除任务级联清理)
-        aiTraceRepo = compareAiTraceRepo)
+        aiTraceRepo = compareAiTraceRepo, endpointGuard = aiEndpointGuard)
     /** 比对任务批量导入:一 sheet 一任务,数据源实测建档 + 大模型推导字段映射,任务落 PENDING 待人工审核 */
     val compareImportService = CompareImportService(compareImportRepo, dataSourceRepo, dataSourceService,
         metadataService, compareService, aiConfigService, config,

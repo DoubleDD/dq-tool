@@ -1,4 +1,5 @@
 <template>
+  <div class="ai-config-wrap">
   <el-form label-width="100px" v-loading="loading || saving">
     <el-form-item label="接口地址">
       <el-input v-model="form.baseUrl" placeholder="如 https://api.deepseek.com 或 http://localhost:11434/v1" />
@@ -101,6 +102,35 @@
       </span>
     </el-form-item>
   </el-form>
+  <!-- 隐蔽入口:AI 配置区域右下角的极小圆点,点击管理「模型数据访问白名单」(仅技术支持使用) -->
+  <button type="button" class="data-guard-dot" aria-label="数据访问控制" @click="openWhitelist"></button>
+
+  <el-dialog v-model="whitelistVisible" title="模型数据访问白名单" width="560px" append-to-body>
+    <div class="wl-desc">
+      扫描后自动打标、比对残余对象补配、同名对象消歧在调用大模型前会校验接口地址:
+      默认仅放行内网私网地址(10.0.0.0/8、172.16.0.0/12、192.168.0.0/16);本机回环可能被代理转发到公网、不算默认安全,回环与其他地址一样需登记主机名或 IP 后才允许访问数据。
+    </div>
+    <div class="wl-current">
+      <span class="wl-label">当前接口主机:</span>
+      <code class="wl-current-host">{{ currentHost || '未填写或地址无效' }}</code>
+      <el-button size="small" :disabled="!currentHost" @click="addCurrentHost">加入白名单</el-button>
+    </div>
+    <div class="wl-add">
+      <el-input v-model="whitelistInput" size="small" clearable
+                placeholder="主机名或 IP,如 api.deepseek.com / 10.0.0.8 / host:8000"
+                @keyup.enter="addWhitelistEntry" />
+      <el-button size="small" type="primary" @click="addWhitelistEntry">添加</el-button>
+    </div>
+    <div class="wl-list" v-loading="whitelistLoading">
+      <el-tag v-for="h in whitelistDraft" :key="h" closable @close="removeWhitelistEntry(h)">{{ h }}</el-tag>
+      <span v-if="!whitelistLoading && !whitelistDraft.length" class="wl-empty">暂无白名单</span>
+    </div>
+    <template #footer>
+      <el-button size="small" @click="whitelistVisible = false">取消</el-button>
+      <el-button size="small" type="primary" :loading="whitelistSaving" @click="saveWhitelist">保存白名单</el-button>
+    </template>
+  </el-dialog>
+  </div>
 </template>
 
 <script setup>
@@ -110,7 +140,7 @@
  * 计费价格按「工作时间(高峰)/ 非工作时间(谷价)」两档,工作时间段可多段(元素 "HH:mm-HH:mm")。
  * 由父级调 load() 拉取、save() 保存(返回是否成功);保存成功 emit('saved')。
  */
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { ElMessage } from '../utils/notify'
 import { Delete, Plus, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import request from '../api'
@@ -122,6 +152,12 @@ const testing = ref(false)
 const hasKey = ref(false)
 // 最近一次连接测试的行内结果:{ ok, message };null 表示尚未测试
 const testResult = ref(null)
+// 隐蔽白名单弹窗状态(仅在点击右下角小圆点后加载/展示)
+const whitelistVisible = ref(false)
+const whitelistLoading = ref(false)
+const whitelistSaving = ref(false)
+const whitelistInput = ref('')
+const whitelistDraft = ref([])
 const form = reactive({
   baseUrl: '',
   apiKey: '',
@@ -134,6 +170,67 @@ const form = reactive({
   workPeriods: [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '18:00' }],
   weekendValley: true
 })
+
+/** 从接口地址/域名输入中提取规范化主机名(去协议、端口、路径、方括号;小写) */
+function extractHost(raw) {
+  const text = String(raw || '').trim()
+  if (!text) return ''
+  try {
+    const uri = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'http://' + text)
+    return (uri.hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+const currentHost = computed(() => extractHost(form.baseUrl))
+
+async function openWhitelist() {
+  whitelistInput.value = ''
+  whitelistVisible.value = true
+  whitelistLoading.value = true
+  try {
+    const res = await request.get('/ai-config/data-whitelist')
+    whitelistDraft.value = Array.isArray(res?.hosts) ? [...res.hosts] : []
+  } catch {
+    whitelistVisible.value = false
+  } finally {
+    whitelistLoading.value = false
+  }
+}
+
+function addWhitelistEntry() {
+  const raw = whitelistInput.value.trim()
+  if (!raw) return
+  const host = extractHost(raw)
+  if (!host) {
+    ElMessage.warning('请输入有效的主机名或 IP')
+    return
+  }
+  if (!whitelistDraft.value.includes(host)) whitelistDraft.value.push(host)
+  whitelistInput.value = ''
+}
+
+function addCurrentHost() {
+  if (!currentHost.value) return
+  if (!whitelistDraft.value.includes(currentHost.value)) whitelistDraft.value.push(currentHost.value)
+}
+
+function removeWhitelistEntry(host) {
+  whitelistDraft.value = whitelistDraft.value.filter((h) => h !== host)
+}
+
+async function saveWhitelist() {
+  whitelistSaving.value = true
+  try {
+    const res = await request.put('/ai-config/data-whitelist', { hosts: whitelistDraft.value })
+    whitelistDraft.value = Array.isArray(res?.hosts) ? [...res.hosts] : []
+    whitelistVisible.value = false
+    ElMessage.success('白名单已保存')
+  } finally {
+    whitelistSaving.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -226,6 +323,79 @@ defineExpose({ load, save, test })
 </script>
 
 <style scoped>
+.ai-config-wrap {
+  position: relative;
+}
+/* 非常不起眼:几乎与背景同色的小圆点,只有知道位置的运维/技术支持会点到 */
+.data-guard-dot {
+  position: absolute;
+  right: 4px;
+  bottom: -10px;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--el-border-color);
+  opacity: 0.18;
+  cursor: default;
+  transition: opacity 0.2s;
+}
+.data-guard-dot:hover,
+.data-guard-dot:focus-visible {
+  opacity: 0.8;
+  cursor: pointer;
+}
+.wl-desc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--el-text-color-regular);
+  margin-bottom: 14px;
+}
+.wl-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.wl-label {
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.wl-current-host {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wl-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.wl-list {
+  min-height: 72px;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.wl-empty {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
 .test-hint {
   margin-left: 8px;
   color: var(--el-text-color-secondary);

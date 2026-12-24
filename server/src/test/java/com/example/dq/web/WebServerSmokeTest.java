@@ -860,6 +860,38 @@ class WebServerSmokeTest {
     }
 
     @Test
+    void AI数据访问白名单接口() throws Exception {
+        activateLicense();
+        HttpResponse<String> empty = get("/api/ai-config/data-whitelist");
+        assertEquals(200, empty.statusCode(), empty.body());
+        assertTrue(empty.body().contains("\"hosts\":[]"), empty.body());
+
+        // 保存:完整 URL/带端口主机/大小写混合条目归一为小写主机名并去重
+        HttpResponse<String> saved = send("PUT", "/api/ai-config/data-whitelist",
+                "{\"hosts\":[\"https://api.deepseek.com/v1\",\"203.0.113.10:8000\",\"API.DEEPSEEK.COM\"]}");
+        assertEquals(200, saved.statusCode(), saved.body());
+        assertTrue(saved.body().contains("\"203.0.113.10\""), saved.body());
+        assertTrue(saved.body().contains("\"api.deepseek.com\""), saved.body());
+        assertFalse(saved.body().contains("https://"), saved.body());
+
+        HttpResponse<String> listed = get("/api/ai-config/data-whitelist");
+        assertEquals(200, listed.statusCode(), listed.body());
+        assertTrue(listed.body().contains("\"api.deepseek.com\""), listed.body());
+        assertTrue(listed.body().contains("\"203.0.113.10\""), listed.body());
+
+        // 通配符非法:400,原白名单保持不变
+        HttpResponse<String> bad = send("PUT", "/api/ai-config/data-whitelist",
+                "{\"hosts\":[\"*.deepseek.com\"]}");
+        assertEquals(400, bad.statusCode(), bad.body());
+        assertTrue(get("/api/ai-config/data-whitelist").body().contains("\"api.deepseek.com\""));
+
+        // 空列表清空
+        HttpResponse<String> cleared = send("PUT", "/api/ai-config/data-whitelist", "{\"hosts\":[]}");
+        assertEquals(200, cleared.statusCode(), cleared.body());
+        assertTrue(cleared.body().contains("\"hosts\":[]"), cleared.body());
+    }
+
+    @Test
     void 比对导入模版下载与导入端点门禁() throws Exception {
         // 无 compare 菜单的授权:比对导入批次/模版/确认映射/编辑一律 403(compare 是受控功能,同 /api/compare-jobs 门禁)
         activateLicense();

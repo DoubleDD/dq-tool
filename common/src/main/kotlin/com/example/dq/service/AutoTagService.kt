@@ -34,6 +34,8 @@ class AutoTagService(
     private val dataSourceService: DataSourceService,
     private val dialectFactory: DialectFactory,
     private val aiTracker: ScanAiTracker,
+    /** 行级业务数据外发前的模型接口地址/白名单校验(仅生产装配注入;单测默认不启用) */
+    private val endpointGuard: AiEndpointGuard? = null,
     /** LLM 调用点(AiService 是 final class,测试经此注入 fake);场景固定为自动打标,末参为扫描任务 id(用量统计关联) */
     private val chat: (AiConfigService.Config, String, String, Long?) -> String =
         { c, s, u, jobId -> aiService.chat(c, s, u, com.example.dq.model.AiScene.AUTO_TAG, jobId) },
@@ -90,6 +92,13 @@ class AutoTagService(
         val config = aiConfigService.findConfig()
         if (config == null) {
             log.debug("AI 自动打标跳过:未配置大模型 jobId={}", job.id)
+            return
+        }
+        val guardDecision = endpointGuard?.check(config.baseUrl)
+        if (guardDecision != null && !guardDecision.allowed) {
+            // 接口地址不在默认允许范围且未登记白名单:整任务熔断,不调用模型、不读取抽样业务数据
+            disabledJobs.add(job.id)
+            log.warn("AI 自动打标跳过:{} jobId={} table={}", guardDecision.reason, job.id, tableName)
             return
         }
         val candidates = tagService.aiCandidates()
