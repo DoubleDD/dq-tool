@@ -112,12 +112,13 @@ class FieldAuditRepository(private val jdbc: Jdbc) {
         )
     }
 
+    /** 开始审查的状态机入口:PAUSED 只能走 resume,不能再次 start(否则会唤醒旧 worker 并再提交一个新 worker 并发执行) */
     fun markJobRunning(jobId: Long, stage: String): Int =
         jdbc.update(
             """UPDATE field_audit_job
                SET status = 'RUNNING', stage = ?, started_at = COALESCE(started_at, ?),
                    finished_at = NULL, error_message = NULL
-               WHERE id = ? AND status IN ('READY', 'PENDING_DS', 'FAILED', 'DONE', 'PAUSED')""",
+               WHERE id = ? AND status IN ('READY', 'PENDING_DS', 'FAILED', 'DONE')""",
             stage, Timestamp.valueOf(LocalDateTime.now()), jobId,
         )
 

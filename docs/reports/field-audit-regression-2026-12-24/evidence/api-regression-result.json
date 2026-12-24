@@ -1,0 +1,1769 @@
+{
+  "cases": [
+    {
+      "id": "A01",
+      "title": "健康检查 200",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A02",
+      "title": "授权已激活且 menus 含 field-audit",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A03",
+      "title": "任务列表接口 200",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A04",
+      "title": "不存在任务报 400 且 message 明确",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A05",
+      "title": "导入模版下载 200 且是 xlsx",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A06",
+      "title": "模版双 Sheet：业务数据价值分类 + 复核后分类",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A07",
+      "title": "模版主清单含「中台表名」列（新表名口径）且含示例「无价值」行",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A08",
+      "title": "模版复核后分类给出 A/B/C 三分类",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A10",
+      "title": "缺「复核后分类」Sheet → 400 并指明 Sheet",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A11",
+      "title": "缺「中台表名」列 → 400 并指明必需表头",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A12",
+      "title": "复核后分类未定义 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A13",
+      "title": "系统为空 → 400 报缺失必需列",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A14",
+      "title": "全部「无价值」→ 400 报无有效待检表",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A15",
+      "title": "复核后分类值重复 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A16",
+      "title": "仅 1 个分类 → 400 报至少 2 个",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A17",
+      "title": "非 .xlsx 文件名 → 400「仅支持 .xlsx 文件」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A18",
+      "title": "未上传文件 → 400「请选择要上传的 Excel 文件」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A19",
+      "title": "损坏的 .xlsx → 非 2xx 错误（400 预期）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "A20",
+      "title": "反向导入不新增任务（任务数保持）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B01",
+      "title": "主流程双 Sheet Excel 导入成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B02",
+      "title": "导入计数：rawRowCount=3 / skippedNoValue=1 / totalTables=2 / matched=2",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B03",
+      "title": "导入后状态 READY、sourceType=EXCEL、profileId=1",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B04",
+      "title": "任务名取文件名（去扩展名）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B05",
+      "title": "分类定义 3 条",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B06",
+      "title": "规则快照已固化（auditMode=PURE_NAMING）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B07",
+      "title": "原件已落盘留档且路径为 field-audits/job-<id>/...",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B08",
+      "title": "表级两行：reservoir_base_info → 82，t_reservoir_info → 83",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B09",
+      "title": "表名取自「中台表名」而非「表英文名」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B10",
+      "title": "MySQL 单层库名解析：resolvedSchema 分别为 reservoir_base/reservoir_vendor",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B11",
+      "title": "两表初始为 PENDING/PENDING 且无字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B12",
+      "title": "附加列「是否涉及指标加工」保留在 extraCols",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B13",
+      "title": "导入后尚未产生字段明细（totalFields=0）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "B14",
+      "title": "任务列表包含新任务",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C01",
+      "title": "默认数据源基线可读（configured=true, 原为数据中台）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C02",
+      "title": "默认数据源：不存在的 datasourceId → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C03",
+      "title": "默认数据源：空 schema → 400 要选择库/schema",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C04",
+      "title": "默认数据源：多库方言缺 db → 400「有多个库」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C05",
+      "title": "默认数据源设为 82/reservoir_base 成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C06",
+      "title": "GET 默认数据源与保存一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C07",
+      "title": "默认数据源清单导入成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C08",
+      "title": "默认数据源清单：2 行、匹配 2、缺失 0、READY",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C09",
+      "title": "空 IP 行按默认数据源匹配到 82，数据库模式回填 reservoir_base",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C10",
+      "title": "非空 IP 行仍走 IP 匹配（→83/reservoir_vendor，不受默认数据源影响）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C11",
+      "title": "删除默认数据源返回 ok",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C12",
+      "title": "删除后 configured=false",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C13",
+      "title": "清空默认数据源后 rematch → 空 IP 行 DS_MISSING，任务 PENDING_DS",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C14",
+      "title": "rematch 不影响非空 IP 行（仍 MATCHED 83）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C15",
+      "title": "任务详情 missingIps 报出空 IP 分组",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C16",
+      "title": "重设默认数据源后 rematch → READY 且 2 表匹配",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:02"
+    },
+    {
+      "id": "C17",
+      "title": "恢复默认数据源为基线（84/default）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D01",
+      "title": "消歧与缺失清单导入成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D02",
+      "title": "导入后 PENDING_DS：total=2 matched=0 missing=2",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D03",
+      "title": "ambiguousTables 1 条（127.0.0.1 同 IP 多数据源）且候选含 82/83",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D04",
+      "title": "missingIps 1 条（10.255.255.1）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D05",
+      "title": "行级 matchStatus：DS_AMBIGUOUS / DS_MISSING",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D06",
+      "title": "未做变更时 rematch 结果不变（仍 PENDING_DS）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D07",
+      "title": "bindDatasources 不存在表记录 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D08",
+      "title": "bindDatasources 不存在数据源 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D09",
+      "title": "把消歧表绑定到 82：matchStatus MATCHED，仍因另一行缺失而 PENDING_DS",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D10",
+      "title": "绑定后该表 datasourceId=82、matchError 清空、ambiguousTables 消失",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D11",
+      "title": "批量删除：删除测试任务并忽略不存在 ID",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "D12",
+      "title": "删除后任务不存在（400）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "E01",
+      "title": "启动任务返回 RUNNING（异步已提交）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "E02",
+      "title": "暂停成功：状态 PAUSED / stage 已暂停",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:03"
+    },
+    {
+      "id": "E03",
+      "title": "暂停 1.5s 后仍保持 PAUSED（不会后台跑完）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:04"
+    },
+    {
+      "id": "E04",
+      "title": "已暂停再次 pause → 409",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:04"
+    },
+    {
+      "id": "E05",
+      "title": "PAUSED 状态再 start → 409（不可重复启动）",
+      "ok": false,
+      "detail": "200 {\"id\":11,\"name\":\"字段规范检查-回归主流程\",\"sourceFileName\":\"字段规范检查-回归主流程.xlsx\",\"sourceFileRelPath\":\"field-audits/job-11/字段规范检查-回归主流程.xlsx\",\"profileId\":1,\"profile",
+      "at": "2026-12-24T12:00:04"
+    },
+    {
+      "id": "E06",
+      "title": "PAUSED 状态 rematch → 409",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:00:04"
+    },
+    {
+      "id": "E07",
+      "title": "active 列表包含 PAUSED 主任务",
+      "ok": false,
+      "detail": "[{'id': 11, 'name': '字段规范检查-回归主流程', 'status': 'RUNNING', 'stage': '正在处理(1/2): reservoir_base_info', 'doneTables': 0, 'totalTables': 2, 'catAccurateCount': 0, 'catInaccurateCount': 0, 'startedAt': '202",
+      "at": "2026-12-24T12:00:04"
+    },
+    {
+      "id": "E08",
+      "title": "resume 成功 → RUNNING",
+      "ok": false,
+      "detail": "409 {\"message\":\"仅暂停中的任务可恢复\"}",
+      "at": "2026-12-24T12:00:04"
+    },
+    {
+      "id": "E10",
+      "title": "被 PAUSED→start 误操作打断后，主任务最终到达 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:00"
+    },
+    {
+      "id": "E11",
+      "title": "分类复核结果：准 1 / 不准 1 / 异常 0",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:00"
+    },
+    {
+      "id": "E12",
+      "title": "字段统计自洽：16 字段、14 规范、2 建议、0 必改、0 豁免",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:00"
+    },
+    {
+      "id": "E13",
+      "title": "合规率按当前统计口径计算一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:00"
+    },
+    {
+      "id": "E14",
+      "title": "分类准确率 50.0%",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:00"
+    },
+    {
+      "id": "E15",
+      "title": "全部表完成 doneTables=2、stage=全部审查完成",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:00"
+    },
+    {
+      "id": "E16",
+      "title": "reservoir_base_info：ACCURATE + naming DONE + 16 字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E17",
+      "title": "t_reservoir_info：INACCURATE + SKIPPED_CAT + 0 字段 + 建议分类 A",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E18",
+      "title": "ruleTopStats 非空（规则命中 Top）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E19",
+      "title": "startedAt 与 finishedAt 均非空",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E21",
+      "title": "DONE 后 pause → 409",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E22",
+      "title": "DONE 后 active 列表不再包含该任务",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E30",
+      "title": "default_job 就绪（READY）可启动",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E31",
+      "title": "default_job start → RUNNING",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E32",
+      "title": "立即 pause → 200，状态 PAUSED",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:01"
+    },
+    {
+      "id": "E33",
+      "title": "暂停后保持 PAUSED",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:02"
+    },
+    {
+      "id": "E34",
+      "title": "resume → 200 且回到 RUNNING（正常恢复路径）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:02"
+    },
+    {
+      "id": "E35",
+      "title": "default_job 暂停恢复后最终 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "E36",
+      "title": "default_job DONE 结果：doneTables=2、无分类异常、有字段结果",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "E37",
+      "title": "reevaluate 200 且 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "E38",
+      "title": "重评后字段快照数不变（不重新连库）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "E39",
+      "title": "重评走纯确定性规则：不再保留 AI 检测来源",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F01",
+      "title": "字段明细总 16 条且与 job.totalFields 一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F02",
+      "title": "字段合规分布与 job 统计一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F03",
+      "title": "字段外键正确：tableEnName 中台表名、非空 columnName",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F04",
+      "title": "筛选 complianceStatus=COMPLIANT 命中数一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F05",
+      "title": "筛选 severity=WARN 命中数一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F06",
+      "title": "筛选 ruleCodes=A05 命中数一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F07",
+      "title": "ruleCodes 多选为并集",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F08",
+      "title": "筛选 detectSource=RULE_AI 命中一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F09",
+      "title": "筛选 reviewStatus=PENDING 全量 16 条",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F10",
+      "title": "keyword=reservoir_code 有结果",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F11",
+      "title": "keyword 无命中为 0",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F12",
+      "title": "tableName=reservoir_base_info → 16",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F13",
+      "title": "tableName 不存在 → 0",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F14",
+      "title": "systemName 筛选 → 16",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F15",
+      "title": "dbIp 筛选 → 16",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F16",
+      "title": "dbSchema 筛选 → 16",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F17",
+      "title": "分页：size=5 的 page1/2/4 条数 5/5/1",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F18",
+      "title": "分页 page=999 返回空",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F19",
+      "title": "page=0 被兜底为第 1 页（不 500）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F20",
+      "title": "size=0 被兜底为 1 条（不 500）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F21",
+      "title": "sortBy=columnName asc/desc 生效",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F22",
+      "title": "sortBy=severity desc 生效",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F23",
+      "title": "facets 含 systemName/dbIp/dbSchema/tableNames/ruleCodes",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F24",
+      "title": "分类不准清单 total=1，表 t_reservoir_info，建议分类 A",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F25",
+      "title": "分类不准清单 facets 合理",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F26",
+      "title": "分类不准清单：systemName 过滤 1 / 不存在 0",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F27",
+      "title": "分类不准清单：suggestedCategory=A→1，C→0",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F28",
+      "title": "分类不准清单：catReviewStatus=PENDING→1",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F29",
+      "title": "分类不准清单：keyword=reservoir→1，无用词→0",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F30",
+      "title": "分类不准清单：分页 size=1→1 条 / page=2→空",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F31",
+      "title": "一致性列表 200 且条数与 detail.consistencyCount 一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "F32",
+      "title": "listTables 返回 2 条",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G01",
+      "title": "分类不准表清单 save-download 成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G02",
+      "title": "保存文件存在且大小与返回 size 一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G03",
+      "title": "分类不准表清单 2 个 Sheet",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G04",
+      "title": "分类不准表清单表头完整（含 AI分类复核结果/建议分类/判定理由/人工复核确认）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G05",
+      "title": "分类不准表清单导出行数=1+表头 且为 t_reservoir_info",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G06",
+      "title": "分类不准表清单：含额外列「是否涉及指标加工」值=否",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G07",
+      "title": "分类标准说明 Sheet 3 条分类",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G08",
+      "title": "导出中心有分类不准导出记录且已 SUCCESS",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G09",
+      "title": "全量字段明细 save-download 成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G10",
+      "title": "全量台账 4 个 Sheet（无跨表一致性问题 Sheet）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G11",
+      "title": "表级汇总 13 列：不含分类复核结果/建议分类列",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G12",
+      "title": "表级汇总 2 行表级数据",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G13",
+      "title": "全量字段明细 20 列且含全部字段（16 行）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G14",
+      "title": "全量字段明细主表头符合最新口径",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G15",
+      "title": "规范+正常 的字段 = 无需复核，其余 = 待处理",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G16",
+      "title": "全量字段明细中无「规范+正常且显示待处理」的旧口径残留",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G17",
+      "title": "表级汇总「异常/备注说明」不透传分类复核理由",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G18",
+      "title": "检测概览不含「分类准确率/分类准/分类不准」统计项",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G19",
+      "title": "检测概览总检测字段数/规范字段数/建议优化数与 job 统计一致",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G20",
+      "title": "规则与判定标准说明存在且有内容（>=30 行）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G21",
+      "title": "导出中心有全量台账记录且已 SUCCESS",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G22",
+      "title": "按筛选 severity=WARN 导出台账成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G23",
+      "title": "筛选导出的全量字段明细仅 2 行数据（WARN）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G24",
+      "title": "筛选导出行严重级别为 建议优化",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G25",
+      "title": "按 suggestedCategory=A 过滤导出分类不准清单 200",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "G26",
+      "title": "过滤后分类不准清单仍 1 行数据",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "H01",
+      "title": "分类复核 ACCEPTED 成功并记录备注",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "H02",
+      "title": "按人工复核状态=ACCEPTED 可筛选到 1 条",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "H03",
+      "title": "非法建议分类 → 400「不在合法分类列表中」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "H04",
+      "title": "不存在的表记录 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:12"
+    },
+    {
+      "id": "H05",
+      "title": "KEPT_ORIGINAL + rerunNaming 补跑成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "H06",
+      "title": "补跑后 t_reservoir_info：categoryResult=ACCURATE、namingStatus=DONE、fieldTotal=21",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "H07",
+      "title": "补跑后字段总数 16+21=37",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "H08",
+      "title": "分类不准清单清零，分类准=2",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "H09",
+      "title": "t_reservoir_info 字段明细 21 条可查",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "H10",
+      "title": "补跑后重新算出违规字段（fieldError/fieldWarn 至少一项 > 0）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I01",
+      "title": "字段总数 37",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I02",
+      "title": "存在可复核的不规范字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I03",
+      "title": "字段复核 ACCEPTED 落库",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I04",
+      "title": "字段复核 MODIFIED：改建议名/改怎么改/清空建议注释",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I05",
+      "title": "字段复核可设置建议注释",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I06",
+      "title": "存在第二个待复核字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I07",
+      "title": "字段豁免后 complianceStatus=EXEMPT / severity=EXEMPT / MANUAL",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I08",
+      "title": "豁免后 job.exemptFields +1（及 total 不变）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I09",
+      "title": "reviewStatus=MODIFIED 过滤结果 ≥1",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I10",
+      "title": "reviewStatus=EXEMPTED 过滤到 1 条",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I11",
+      "title": "complianceStatus=EXEMPT 筛选到 1 条",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I12",
+      "title": "不存在字段 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I13",
+      "title": "同一字段可再次复核（状态可改）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "I14",
+      "title": "跨任务字段复核 → 400「不属于当前任务」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J01",
+      "title": "默认方案详情返回 32 条内置规则（27 确定性 + 5 AI）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J02",
+      "title": "创建自定义规则方案成功，自定义规则编号归一为 U01",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J03",
+      "title": "自定义方案 isBuiltin=false / name 正确",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J04",
+      "title": "dry-run：tmp_flag 命中自定义 U01",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J05",
+      "title": "dry-run：user_name 不命中 U01",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J06",
+      "title": "dry-run 空 columnName → 400「请输入测试字段名」",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J07",
+      "title": "更新规则严重级别 WARN→ERROR",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J08",
+      "title": "更新后试跑 U01 生效级别为 ERROR",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J09",
+      "title": "内置规则覆盖：R08 enabled=false 且 customized=true",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J10",
+      "title": "reset?ruleId=R08 单条恢复默认（enabled=true）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J11",
+      "title": "方案导出 JSON 200",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J12",
+      "title": "导出 JSON 含 version=1 / name / config.customRules",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J13",
+      "title": "导入方案 JSON 成功（重名自动追加 (2)）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J14",
+      "title": "创建空名称方案 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J15",
+      "title": "创建重名方案 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J16",
+      "title": "创建含非法正则的方案 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J17",
+      "title": "导入非法 JSON → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J18",
+      "title": "导入缺 config → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J19",
+      "title": "删除内置默认方案 → 400 被拒",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J20",
+      "title": "删除自定义方案成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J21",
+      "title": "删除导入方案成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J22",
+      "title": "默认方案配置未被回归修改（前后一致）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "J23",
+      "title": "不存在的规则方案 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K01",
+      "title": "手动选表：空 tables → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K02",
+      "title": "手动选表：不支持 scope → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K03",
+      "title": "手动选表：不存在数据源 → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K04",
+      "title": "手动选表：空 schemas → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K05",
+      "title": "手动选表：空 datasourceIds → 400",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K06",
+      "title": "创建白名单方案成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K07",
+      "title": "手动选表（TABLE 粒度）创建成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K08",
+      "title": "手动任务：sourceType=MANUAL、categories=[]、status=READY",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K09",
+      "title": "手动任务表：reviewCategory=手动选择、matchStatus=MATCHED、categoryResult=PENDING",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K10",
+      "title": "手动 SCHEMA 粒度展开 1 张表",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K11",
+      "title": "手动 DATASOURCE 粒度展开数据源全部表（≥1）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K12",
+      "title": "手动任务 start 成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:22"
+    },
+    {
+      "id": "K13",
+      "title": "手动任务 DONE，categoryResult=MANUAL 且命名检查 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K14",
+      "title": "手动任务：categoryResult=MANUAL、namingStatus=DONE、16 字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K15",
+      "title": "手动任务分类计数为 0（不参与分类统计）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K16",
+      "title": "手动任务存在命中规则字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K17",
+      "title": "豁免 addToWhitelist=true 生效",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K18",
+      "title": "表级白名单写入方案 dicts.whitelistedTableFields",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K19",
+      "title": "全局白名单（不足第二个违规定字段，跳过）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K20",
+      "title": "按最新规则重评接口 200 且结束 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K21",
+      "title": "重评后字段仍 16 条（复用字段快照，不重新连库）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K22",
+      "title": "重评后白名单字段自动豁免",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K23",
+      "title": "重评不存在的 profileId → 400（或任务已 DONE 仍正常）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "K24",
+      "title": "清理手动场景临时方案",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "L01",
+      "title": "主流程任务仍存在且 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "L02",
+      "title": "字段查询幂等（两次响应一致）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "L03",
+      "title": "默认数据源已恢复基线（84/default）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "L04",
+      "title": "临时规则方案已清理（不含 回归- 前缀方案）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "L05",
+      "title": "测试任务清理后仍保留主流程任务",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:03:23"
+    },
+    {
+      "id": "M01",
+      "title": "创建补充回归方案成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:20"
+    },
+    {
+      "id": "M02",
+      "title": "手动选表创建 t_reservoir_info 任务成功（21 列）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:20"
+    },
+    {
+      "id": "M03",
+      "title": "start → RUNNING",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:20"
+    },
+    {
+      "id": "M04",
+      "title": "pause → 200 PAUSED",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:20"
+    },
+    {
+      "id": "M05",
+      "title": "active 列表包含 PAUSED 任务（id/status 正确）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:20"
+    },
+    {
+      "id": "M06",
+      "title": "1s 后仍为 PAUSED",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:21"
+    },
+    {
+      "id": "M07",
+      "title": "resume → RUNNING",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:21"
+    },
+    {
+      "id": "M08",
+      "title": "active 列表包含 RUNNING 任务",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:21"
+    },
+    {
+      "id": "M09",
+      "title": "任务 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M10",
+      "title": "DONE 后 active 不再包含任务",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M11",
+      "title": "手动任务 t_reservoir_info 21 字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M12",
+      "title": "存在可供豁免的非合规字段",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M13",
+      "title": "全局白名单豁免成功",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M14",
+      "title": "字段名写入方案 dicts.whitelistedFields（小写）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M15",
+      "title": "全局豁免后 exemptFields +1",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M16",
+      "title": "按该方案重评 200 DONE",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M17",
+      "title": "重评后全局白名单字段自动豁免（无 AI 字段来源）",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M18",
+      "title": "删除补充回归任务",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M19",
+      "title": "删除补充回归方案",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    },
+    {
+      "id": "M20",
+      "title": "无残留 回归- 方案",
+      "ok": true,
+      "detail": "",
+      "at": "2026-12-24T12:07:43"
+    }
+  ],
+  "context": {
+    "jobs_before": [
+      1,
+      2,
+      6,
+      7,
+      8,
+      10
+    ],
+    "job_count_before": 6,
+    "main_job": 11,
+    "default_source_baseline": {
+      "configured": true,
+      "source": {
+        "datasourceId": 84,
+        "datasourceName": "数据中台",
+        "dbType": "DPA",
+        "db": null,
+        "schema": "default",
+        "exists": true,
+        "updatedAt": "2026-12-24T09:34:39.653832"
+      }
+    },
+    "default_job": 12,
+    "ambig_job": 13,
+    "ambig_deleted": true,
+    "default_reevaluated": true,
+    "export_naming_name": "字段规范检查-回归主流程-字段命名规范整改台账.xlsx",
+    "export_category_name": "字段规范检查-回归主流程-分类不准表清单.xlsx",
+    "main_after_rerun_total": 37,
+    "profile1_before": "{\"auditMode\": \"PURE_NAMING\", \"builtinOverrides\": {}, \"commentRuleMode\": \"INFO_ONLY\", \"customRules\": [], \"dicts\": {\"allowedAbbreviations\": [\"id\", \"uid\", \"uuid\", \"guid\", \"url\", \"uri\", \"ip\", \"mac\", \"os\", \"cpu\", \"ram\", \"api\", \"sdk\", \"app\", \"web\", \"wap\", \"h5\", \"pc\", \"qr\", \"sms\", \"mms\", \"email\", \"http\", \"https\", \"ssl\", \"tls\", \"md5\", \"sha\", \"aes\", \"rsa\", \"jwt\", \"json\", \"xml\", \"html\", \"css\", \"sql\", \"ddl\", \"dml\", \"db\", \"env\", \"ver\", \"cfg\", \"conf\", \"log\", \"err\", \"msg\", \"req\", \"resp\", \"ack\", \"ttl\", \"qps\", \"tps\", \"lat\", \"lng\", \"geo\", \"utc\", \"gmt\", \"iso\", \"ts\", \"dt\", \"no\", \"sn\", \"seq\", \"idx\", \"cnt\", \"qty\", \"amt\", \"avg\", \"max\", \"min\", \"sum\", \"pct\", \"sku\", \"spu\", \"bom\", \"erp\", \"crm\", \"oms\", \"wms\", \"tms\", \"mes\", \"oa\", \"hr\", \"bi\", \"kpi\", \"sla\", \"org\", \"dept\", \"corp\", \"biz\", \"ops\", \"admin\", \"mgr\", \"emp\", \"vip\", \"pos\", \"atm\", \"tax\", \"vat\", \"cny\", \"usd\", \"rmb\", \"tel\", \"fax\", \"zip\", \"addr\", \"img\", \"pic\", \"doc\", \"pdf\", \"xls\", \"csv\", \"ext\", \"num\", \"ref\", \"src\", \"dst\", \"tgt\", \"rel\", \"cat\", \"sub\", \"pre\", \"cur\", \"prev\", \"next\", \"init\", \"auth\", \"perm\", \"role\", \"menu\", \"stat\", \"info\", \"desc\", \"cert\", \"proc\"], \"auditCreateField\": \"created_at\", \"auditDeleteField\": \"is_deleted\", \"auditTemplate\": \"MODERN\", \"auditUpdateField\": \"updated_at\", \"ignoredTables\": [\"flyway_schema_history\", \"databasechangelog\", \"databasechangeloglock\", \"qrtz_*\", \"act_*\", \"undo_log\", \"xxl_job_*\"], \"industryStandardFields\": [], \"synonymGroups\": [[\"user\", \"usr\", \"u\"], [\"dept\", \"department\", \"dpt\"], [\"customer\", \"cust\", \"client\"], [\"organization\", \"org\"], [\"order\", \"ord\"], [\"product\", \"prod\", \"prd\"], [\"account\", \"acct\", \"acc\"], [\"number\", \"num\", \"no\"], [\"amount\", \"amt\"], [\"quantity\", \"qty\"], [\"description\", \"desc\", \"remark\"], [\"status\", \"state\", \"sts\"]], \"whitelistedFields\": [\"birthday\"], \"whitelistedTableFields\": []}, \"namingAiMode\": \"FULL\", \"namingStyle\": \"AUTO\", \"prompts\": {\"categoryExtraPrompt\": null, \"namingExtraPrompt\": null}, \"pureTypeRulesEnabled\": true, \"skipCategories\": [\"无价值\"], \"typeRuleMode\": \"INFO_ONLY\"}",
+    "custom_profile": 3,
+    "imported_profile": 4,
+    "whitelist_profile": 5,
+    "manual_job": 14,
+    "manual_schema_job": 15,
+    "manual_ds_job": 16
+  },
+  "summary": {
+    "total": 246,
+    "passed": 243,
+    "failed": 3
+  }
+}

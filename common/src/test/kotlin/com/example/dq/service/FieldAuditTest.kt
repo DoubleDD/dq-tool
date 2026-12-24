@@ -626,6 +626,65 @@ class FieldAuditTest {
         }
     }
 
+    // ==================== 9. 任务状态机: 暂停中的任务不可再次启动 ====================
+
+    @Test
+    fun `PAUSED job start is rejected without spawning another worker`(@TempDir tempDir: Path) {
+        val h2Url = "jdbc:h2:file:${tempDir.resolve("dqconfig-paused-start")};MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+        val ds = HikariDataSource(HikariConfig().apply {
+            jdbcUrl = h2Url; username = "sa"; password = ""; maximumPoolSize = 2
+        })
+        try {
+            SchemaInit.run(ds, "db/migration")
+            val jdbc = Jdbc(ds)
+            val auditRepo = FieldAuditRepository(jdbc)
+            val profileService = FieldAuditProfileService(FieldAuditProfileRepository(jdbc))
+            profileService.ensureDefaultProfile()
+            val def = profileService.getDefault()
+            val dsRepo = DataSourceRepository(jdbc)
+            val dsId = dsRepo.insert(DataSourceConfig().apply {
+                name = "暂停态测试源"
+                dbType = DbType.MYSQL
+                jdbcUrl = "jdbc:mysql://127.0.0.1:3307/reservoir_base"
+            })
+            val metadata = mockk<MetadataService>(relaxed = true)
+            every { metadata.listTables(dsId, null, "reservoir_base") } returns emptyList()
+            val aiConfig = mockk<AiConfigService>(relaxed = true)
+            every { aiConfig.requireConfig() } returns
+                AiConfigService.Config("http://ai.local", "test-key", "test-model", false)
+            val aiCalls = java.util.concurrent.atomic.AtomicInteger(0)
+            val svc = FieldAuditService(
+                auditRepo, profileService, dsRepo, metadata,
+                TableSystemService(TableSystemRepository(jdbc)), aiConfig,
+                AppConfig(dataDir = tempDir),
+                aiChat = { _, _, _, _ -> aiCalls.incrementAndGet(); "{}" },
+            )
+            val detail = svc.createManual(
+                FieldAuditManualRequest(
+                    name = "暂停态启动回归",
+                    profileId = def.id,
+                    scope = "TABLE",
+                    tables = listOf(
+                        FieldAuditTableRef(
+                            datasourceId = dsId, db = null, schema = "reservoir_base", table = "t_demo",
+                        )
+                    ),
+                )
+            )
+            val jobId = detail.job.id
+            auditRepo.updateJobStatus(jobId, "PAUSED", "已暂停(等待恢复)")
+
+            // 回归: PAUSED 只能 resume,再次 start 会同时唤醒旧 worker 并提交新 worker 并发执行同一任务
+            assertThatThrownBy { svc.start(jobId) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("不可启动")
+            assertThat(auditRepo.findJobById(jobId)?.status).isEqualTo("PAUSED")
+            assertThat(aiCalls.get()).isZero()
+        } finally {
+            ds.close()
+        }
+    }
+
     /** 构造一份双 Sheet 测试 Excel(主清单表头固定, 分类 Sheet 提供 A/B 两类) */
     private fun auditWorkbook(rows: List<List<String>>): ByteArray =
         ByteArrayOutputStream().use { out ->

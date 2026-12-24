@@ -1,0 +1,51 @@
+{
+  "version" : 1,
+  "name" : "回归-自定义规则-1224",
+  "description" : "字段规范检查回归用",
+  "config" : {
+    "auditMode" : "PURE_NAMING",
+    "typeRuleMode" : "INFO_ONLY",
+    "commentRuleMode" : "INFO_ONLY",
+    "pureTypeRulesEnabled" : true,
+    "namingAiMode" : "FULL",
+    "namingStyle" : "AUTO",
+    "skipCategories" : [ "无价值" ],
+    "builtinOverrides" : { },
+    "customRules" : [ {
+      "id" : "U01",
+      "name" : "禁止 tmp 前缀",
+      "type" : "REGEX",
+      "dimension" : "NAME",
+      "severity" : "ERROR",
+      "enabled" : true,
+      "target" : "COLUMN_NAME",
+      "pattern" : "^tmp_",
+      "matchMeansViolation" : true,
+      "replacement" : "",
+      "matchPrefix" : [ ],
+      "matchSuffix" : [ ],
+      "matchTokens" : [ ],
+      "excludeSuffix" : [ ],
+      "forbiddenTypes" : [ ],
+      "aiInstruction" : null,
+      "suggestTemplate" : "去掉 tmp_ 前缀",
+      "reasonTemplate" : "tmp_ 是临时对象前缀"
+    } ],
+    "dicts" : {
+      "auditTemplate" : "MODERN",
+      "auditCreateField" : "created_at",
+      "auditUpdateField" : "updated_at",
+      "auditDeleteField" : "is_deleted",
+      "allowedAbbreviations" : [ "id", "uid", "uuid", "guid", "url", "uri", "ip", "mac", "os", "cpu", "ram", "api", "sdk", "app", "web", "wap", "h5", "pc", "qr", "sms", "mms", "email", "http", "https", "ssl", "tls", "md5", "sha", "aes", "rsa", "jwt", "json", "xml", "html", "css", "sql", "ddl", "dml", "db", "env", "ver", "cfg", "conf", "log", "err", "msg", "req", "resp", "ack", "ttl", "qps", "tps", "lat", "lng", "geo", "utc", "gmt", "iso", "ts", "dt", "no", "sn", "seq", "idx", "cnt", "qty", "amt", "avg", "max", "min", "sum", "pct", "sku", "spu", "bom", "erp", "crm", "oms", "wms", "tms", "mes", "oa", "hr", "bi", "kpi", "sla", "org", "dept", "corp", "biz", "ops", "admin", "mgr", "emp", "vip", "pos", "atm", "tax", "vat", "cny", "usd", "rmb", "tel", "fax", "zip", "addr", "img", "pic", "doc", "pdf", "xls", "csv", "ext", "num", "ref", "src", "dst", "tgt", "rel", "cat", "sub", "pre", "cur", "prev", "next", "init", "auth", "perm", "role", "menu", "stat", "info", "desc", "cert", "proc" ],
+      "industryStandardFields" : [ ],
+      "synonymGroups" : [ [ "user", "usr", "u" ], [ "dept", "department", "dpt" ], [ "customer", "cust", "client" ], [ "organization", "org" ], [ "order", "ord" ], [ "product", "prod", "prd" ], [ "account", "acct", "acc" ], [ "number", "num", "no" ], [ "amount", "amt" ], [ "quantity", "qty" ], [ "description", "desc", "remark" ], [ "status", "state", "sts" ] ],
+      "ignoredTables" : [ "flyway_schema_history", "databasechangelog", "databasechangeloglock", "qrtz_*", "act_*", "undo_log", "xxl_job_*" ],
+      "whitelistedFields" : [ "birthday" ],
+      "whitelistedTableFields" : [ ]
+    },
+    "prompts" : {
+      "categoryExtraPrompt" : null,
+      "namingExtraPrompt" : null
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "jobs_before": [
+    1,
+    2,
+    6,
+    7,
+    8,
+    10
+  ],
+  "job_count_before": 6,
+  "main_job": 11,
+  "default_source_baseline": {
+    "configured": true,
+    "source": {
+      "datasourceId": 84,
+      "datasourceName": "数据中台",
+      "dbType": "DPA",
+      "db": null,
+      "schema": "default",
+      "exists": true,
+      "updatedAt": "2026-12-24T09:34:39.653832"
+    }
+  },
+  "default_job": 12,
+  "ambig_job": 13,
+  "ambig_deleted": true,
+  "default_reevaluated": true,
+  "export_naming_name": "字段规范检查-回归主流程-字段命名规范整改台账.xlsx",
+  "export_category_name": "字段规范检查-回归主流程-分类不准表清单.xlsx",
+  "main_after_rerun_total": 37,
+  "profile1_before": "{\"auditMode\": \"PURE_NAMING\", \"builtinOverrides\": {}, \"commentRuleMode\": \"INFO_ONLY\", \"customRules\": [], \"dicts\": {\"allowedAbbreviations\": [\"id\", \"uid\", \"uuid\", \"guid\", \"url\", \"uri\", \"ip\", \"mac\", \"os\", \"cpu\", \"ram\", \"api\", \"sdk\", \"app\", \"web\", \"wap\", \"h5\", \"pc\", \"qr\", \"sms\", \"mms\", \"email\", \"http\", \"https\", \"ssl\", \"tls\", \"md5\", \"sha\", \"aes\", \"rsa\", \"jwt\", \"json\", \"xml\", \"html\", \"css\", \"sql\", \"ddl\", \"dml\", \"db\", \"env\", \"ver\", \"cfg\", \"conf\", \"log\", \"err\", \"msg\", \"req\", \"resp\", \"ack\", \"ttl\", \"qps\", \"tps\", \"lat\", \"lng\", \"geo\", \"utc\", \"gmt\", \"iso\", \"ts\", \"dt\", \"no\", \"sn\", \"seq\", \"idx\", \"cnt\", \"qty\", \"amt\", \"avg\", \"max\", \"min\", \"sum\", \"pct\", \"sku\", \"spu\", \"bom\", \"erp\", \"crm\", \"oms\", \"wms\", \"tms\", \"mes\", \"oa\", \"hr\", \"bi\", \"kpi\", \"sla\", \"org\", \"dept\", \"corp\", \"biz\", \"ops\", \"admin\", \"mgr\", \"emp\", \"vip\", \"pos\", \"atm\", \"tax\", \"vat\", \"cny\", \"usd\", \"rmb\", \"tel\", \"fax\", \"zip\", \"addr\", \"img\", \"pic\", \"doc\", \"pdf\", \"xls\", \"csv\", \"ext\", \"num\", \"ref\", \"src\", \"dst\", \"tgt\", \"rel\", \"cat\", \"sub\", \"pre\", \"cur\", \"prev\", \"next\", \"init\", \"auth\", \"perm\", \"role\", \"menu\", \"stat\", \"info\", \"desc\", \"cert\", \"proc\"], \"auditCreateField\": \"created_at\", \"auditDeleteField\": \"is_deleted\", \"auditTemplate\": \"MODERN\", \"auditUpdateField\": \"updated_at\", \"ignoredTables\": [\"flyway_schema_history\", \"databasechangelog\", \"databasechangeloglock\", \"qrtz_*\", \"act_*\", \"undo_log\", \"xxl_job_*\"], \"industryStandardFields\": [], \"synonymGroups\": [[\"user\", \"usr\", \"u\"], [\"dept\", \"department\", \"dpt\"], [\"customer\", \"cust\", \"client\"], [\"organization\", \"org\"], [\"order\", \"ord\"], [\"product\", \"prod\", \"prd\"], [\"account\", \"acct\", \"acc\"], [\"number\", \"num\", \"no\"], [\"amount\", \"amt\"], [\"quantity\", \"qty\"], [\"description\", \"desc\", \"remark\"], [\"status\", \"state\", \"sts\"]], \"whitelistedFields\": [\"birthday\"], \"whitelistedTableFields\": []}, \"namingAiMode\": \"FULL\", \"namingStyle\": \"AUTO\", \"prompts\": {\"categoryExtraPrompt\": null, \"namingExtraPrompt\": null}, \"pureTypeRulesEnabled\": true, \"skipCategories\": [\"无价值\"], \"typeRuleMode\": \"INFO_ONLY\"}",
+  "custom_profile": 3,
+  "imported_profile": 4,
+  "whitelist_profile": 5,
+  "manual_job": 14,
+  "manual_schema_job": 15,
+  "manual_ds_job": 16
+}

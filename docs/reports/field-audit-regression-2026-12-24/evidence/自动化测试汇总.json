@@ -1,0 +1,27 @@
+{
+  "common": {
+    "class_xml": 102,
+    "tests": 912,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "server": {
+    "class_xml": 11,
+    "tests": 76,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "total": {
+    "tests": 988,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "field_audit_test": {
+    "class": "com.example.dq.service.FieldAuditTest",
+    "tests": 15,
+    "failures": 0
+  }
+}

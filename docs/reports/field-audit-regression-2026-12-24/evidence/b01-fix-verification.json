@@ -1,0 +1,59 @@
+{
+  "at": "2026-12-24T12:22:16+0800",
+  "checks": [
+    {
+      "name": "创建临时手动任务（t_reservoir_info，21 列）",
+      "ok": true,
+      "detail": "200 {\"job\":{\"id\":18,\"name\":\"字段规范检查回归-B01修复复测\",\"sourceFileName\":\"手动选择表\",\"sourceFileRelPath\":null,\"profileId\":1,\"profileName\":\"默认企业通用规范\",\"categories\":[],\"status\":\"READY\",\"stage\":null,\"rawRowCount\":1,\"skippe"
+    },
+    {
+      "name": "start → RUNNING",
+      "ok": true,
+      "detail": "200 {\"id\":18,\"name\":\"字段规范检查回归-B01修复复测\",\"sourceFileName\":\"手动选择表\",\"sourceFileRelPath\":null,\"profileId\":1,\"profileName\":\"默认企业通用规范\",\"categories\":[],\"status\":\"RUNNING\",\"stage\":\"准备开始审查...\",\"rawRowCount\":1,\"skip"
+    },
+    {
+      "name": "pause → 200 PAUSED",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "PAUSED 再 start → 409 且消息含「不可启动」",
+      "ok": true,
+      "detail": "409 {\"message\":\"任务当前状态(PAUSED)不可启动\"}"
+    },
+    {
+      "name": "被拒后任务仍为 PAUSED",
+      "ok": true,
+      "detail": "PAUSED"
+    },
+    {
+      "name": "active 列表中任务仍为 PAUSED",
+      "ok": true,
+      "detail": "[{'id': 18, 'name': '字段规范检查回归-B01修复复测', 'status': 'PAUSED', 'stage': '正在处理(1/1): t_reservoir_info', 'doneTables': 0, 'totalTables': 1, 'catAccurateCount': 0, 'catInaccurateCount': 0, 'startedAt': '2026-12-24T12:22:16.937719', 'sourceType': 'MANUAL'}]"
+    },
+    {
+      "name": "1s 后仍保持 PAUSED（未偷偷启动）",
+      "ok": true,
+      "detail": "PAUSED"
+    },
+    {
+      "name": "resume → 200 且 RUNNING",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "恢复后任务最终 DONE 且有字段结果",
+      "ok": true,
+      "detail": "DONE fields=21 err=None"
+    }
+  ],
+  "jobId": 18,
+  "final": {
+    "id": 18,
+    "status": "DONE",
+    "totalTables": 1,
+    "doneTables": 1,
+    "totalFields": 21,
+    "catInaccurateCount": 0
+  }
+}
