@@ -136,9 +136,36 @@ open class DpaDialect : AbstractDialect() {
         val byName = LinkedHashMap<String, TableStat>()
         rest?.forEach { t -> t.name?.let { byName.putIfAbsent(it, t) } }
         var standardOnly = 0
+        val standardOnlyNames = ArrayList<String>()
         standard?.forEach { t ->
             val name = t.name ?: return@forEach
-            if (byName.putIfAbsent(name, t) == null) standardOnly++
+            if (byName.putIfAbsent(name, t) == null) {
+                standardOnly++
+                standardOnlyNames.add(name)
+            }
+        }
+        // 标准 JDBC getTables 只吐 name/id(驱动内部丢弃了 shares 的其余字段),shares 独有表的备注为空;
+        // 逐表走 REST 明细接口(/resources/tables/{name},与 getColumns 同源)补 friendlyName/description。
+        var enriched = 0
+        if (standardOnlyNames.isNotEmpty()) {
+            val enrichStarted = System.nanoTime()
+            for (name in standardOnlyNames) {
+                try {
+                    val detail = fetchTableDetail(conn, name) ?: continue
+                    val comment = commentOf(detail.friendlyName, detail.description)
+                    if (comment.isNotBlank()) {
+                        val old = byName[name] ?: continue
+                        byName[name] = old.copy(comment = comment)
+                        enriched++
+                    }
+                } catch (e: Exception) {
+                    DpaJdbcLog.logger.warn(
+                        "DPA 表清单 shares-only 备注补齐失败: table={} 原因={}", name, e.message ?: e.javaClass.simpleName)
+                }
+            }
+            DpaJdbcLog.logger.info(
+                "DPA 表清单 shares-only 备注补齐: 待补={} 成功={} 耗时={}ms",
+                standardOnlyNames.size, enriched, elapsedMs(enrichStarted))
         }
         val merged = byName.values.sortedBy { it.name }
         DpaJdbcLog.logger.info(

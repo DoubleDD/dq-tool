@@ -131,12 +131,15 @@ class DpaDialectTest {
         every { rs.getString("REMARKS") } returns ""
         every { rs.next() } returnsMany listOf(true, true, false)
         every { rs.getString("TABLE_NAME") } returnsMany listOf("t2", "t3")
-        val d = fixtureDialect { restRoot }
+        val detail3 = om.readTree("""{"code":200,"data":{"name":"t3","friendlyName":"表三","description":"共享表","columns":[]}}""")
+        val d = fixtureDialect { path -> if (path.contains("/tables/t3?")) detail3 else restRoot }
 
         // 数据资源 REST 只有 t1/t2,标准 JDBC shares 多出 t3:listTables 并集应含三张
         val merged = d.listTables(conn, "default")
         assertEquals(listOf("t1", "t2", "t3"), merged.map { it.name })
         assertEquals("表一", merged[0].comment)
+        // shares 独有的表用 REST 明细接口补回 friendlyName/description 备注
+        assertEquals("表三 — 共享表", merged[2].comment)
 
         // countTablesBySchema 必须走同一个并集口径,不能退回 REST totalElements=2
         every { rs.next() } returnsMany listOf(true, true, false)
