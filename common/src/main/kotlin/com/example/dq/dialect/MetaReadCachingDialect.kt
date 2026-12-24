@@ -18,6 +18,11 @@ class MetaReadContext(
     val datasourceId: Long,
     val dbName: String,
     val metaCache: MetaCacheRepository,
+    /**
+     * 另开一条同一数据源的池化连接(DPA 元数据双读的影子标准 JDBC 路径使用,避免与本次读取共用/提前关闭连接)。
+     * 测试或无上下文构造时为 null,影子路径直接跳过。
+     */
+    val openConnection: (() -> Connection)? = null,
 )
 
 /**

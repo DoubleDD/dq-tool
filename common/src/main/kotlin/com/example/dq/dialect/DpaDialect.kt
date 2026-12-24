@@ -19,6 +19,10 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.sql.Types
 import java.time.Duration
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.Semaphore
 
 /**
  * 数据中台(dpa-jdbc)方言。
@@ -56,6 +60,14 @@ open class DpaDialect : AbstractDialect() {
         private const val BULK_PAGE_SIZE = 100
         private val JSON = ObjectMapper()
         private val HTTP: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+
+        /** 标准 JDBC 影子读并发池(守护线程):不与 REST 主路径争抢请求线程 */
+        private val DUAL_POOL: ExecutorService = Executors.newCachedThreadPool { r ->
+            Thread(r, "dpa-meta-dual").apply { isDaemon = true }
+        }
+
+        /** 影子标准读最多占 2 条连接,避免慢时把业务连接池(max=workers+2)占满 */
+        private val DUAL_SLOTS = Semaphore(2)
     }
 
     override fun type(): DbType = DbType.DPA
@@ -85,49 +97,74 @@ open class DpaDialect : AbstractDialect() {
 
     override fun databaseProductVersion(conn: Connection): String? = null
 
-    // ==================== 元数据:数据资源 REST(非 SQL) ====================
+    // ==================== 元数据:数据资源 REST + 标准 JDBC 并行对照 ====================
 
     @Throws(SQLException::class)
-    override fun listTables(conn: Connection, schema: String): List<TableStat> =
-        fetchAllTables(conn, includeColumns = false).map { t ->
-            TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
+    override fun listTables(conn: Connection, schema: String): List<TableStat> {
+        shadowStandardRead("listTables", conn) { standardListTables(it) }
+        return restRead("listTables") {
+            fetchAllTables(conn, includeColumns = false).map { t ->
+                TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
+            }
         }
-
-    @Throws(SQLException::class)
-    override fun countTablesBySchema(conn: Connection): Map<String, Int> {
-        // 轻量: 只取 totalElements(不拉整榜表+字段)
-        val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=1&pageNum=1")
-        val total = root.path("totalElements").takeIf { it.isNumber }?.asInt()
-        val count = total ?: root.path("data").size()
-        return mapOf(SCHEMA_NAME to count)
     }
 
     @Throws(SQLException::class)
-    override fun countColumns(conn: Connection, schema: String): Long =
-        fetchAllTables(conn).sumOf { it.columns.size.toLong() }
+    override fun countTablesBySchema(conn: Connection): Map<String, Int> {
+        shadowStandardRead("countTablesBySchema", conn) {
+            mapOf(SCHEMA_NAME to standardListTables(it).size)
+        }
+        return restRead("countTablesBySchema") {
+            // 轻量: 只取 totalElements(不拉整榜表+字段)
+            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=1&pageNum=1")
+            val total = root.path("totalElements").takeIf { it.isNumber }?.asInt()
+            val count = total ?: root.path("data").size()
+            mapOf(SCHEMA_NAME to count)
+        }
+    }
+
+    @Throws(SQLException::class)
+    override fun countColumns(conn: Connection, schema: String): Long {
+        shadowStandardRead("countColumns", conn) { standardCountColumns(it, schema) }
+        return restRead("countColumns") {
+            fetchAllTables(conn).sumOf { it.columns.size.toLong() }
+        }
+    }
 
     @Throws(SQLException::class)
     override fun listColumns(conn: Connection, schema: String, table: String): List<ColumnMeta> {
+        shadowStandardRead("listColumns", conn) { standardListColumns(it, schema, table) }
+        return restRead("listColumns") { restListColumns(conn, schema, table) }
+    }
+
+    /** 现有 REST 单表字段逻辑;listIndexes/tableDdl 内部复用,避免再次触发影子标准读 */
+    private fun restListColumns(conn: Connection, schema: String, table: String): List<ColumnMeta> {
         val detail = fetchTableDetail(conn, table) ?: return emptyList()
         return toColumnMetas(detail.columns)
     }
 
     @Throws(SQLException::class)
     override fun listSchemaColumns(conn: Connection, schema: String): List<SchemaColumn> {
-        val out = ArrayList<SchemaColumn>()
-        for (t in fetchAllTables(conn)) {
-            for (c in t.columns) {
-                out.add(SchemaColumn(t.name, c.name, displayTypeOf(c.type, c.length), commentOf(c.friendlyName, c.description)))
+        shadowStandardRead("listSchemaColumns", conn) { standardListSchemaColumns(it, schema) }
+        return restRead("listSchemaColumns") {
+            val out = ArrayList<SchemaColumn>()
+            for (t in fetchAllTables(conn)) {
+                for (c in t.columns) {
+                    out.add(SchemaColumn(t.name, c.name, displayTypeOf(c.type, c.length), commentOf(c.friendlyName, c.description)))
+                }
             }
+            out
         }
-        return out
     }
 
     @Throws(SQLException::class)
     override fun listSchemaColumns(conn: Connection, schema: String, table: String): List<SchemaColumn> {
-        val detail = fetchTableDetail(conn, table) ?: return emptyList()
-        return detail.columns.map {
-            SchemaColumn(detail.name, it.name, displayTypeOf(it.type, it.length), commentOf(it.friendlyName, it.description))
+        shadowStandardRead("listSchemaColumns", conn) { standardListSchemaColumns(it, schema, table) }
+        return restRead("listSchemaColumns") {
+            val detail = fetchTableDetail(conn, table) ?: return@restRead emptyList()
+            detail.columns.map {
+                SchemaColumn(detail.name, it.name, displayTypeOf(it.type, it.length), commentOf(it.friendlyName, it.description))
+            }
         }
     }
 
@@ -137,34 +174,145 @@ open class DpaDialect : AbstractDialect() {
      */
     @Throws(SQLException::class)
     override fun listIndexes(conn: Connection, schema: String, table: String): List<IndexMeta> {
-        val pkCols = listColumns(conn, schema, table).filter { it.primaryKey }.sortedBy { it.pkSeq }
-        return if (pkCols.isEmpty()) emptyList()
-        else listOf(IndexMeta("PRIMARY", true, pkCols.map { it.name }))
+        shadowStandardRead("listIndexes", conn) { standardListIndexes(it, schema, table) }
+        return restRead("listIndexes") {
+            val pkCols = restListColumns(conn, schema, table).filter { it.primaryKey }.sortedBy { it.pkSeq }
+            if (pkCols.isEmpty()) emptyList()
+            else listOf(IndexMeta("PRIMARY", true, pkCols.map { it.name }))
+        }
     }
 
     /** 按元数据反向生成建表 DDL(中台没有原生 DDL);数据中台表不带 schema 前缀 */
     @Throws(SQLException::class)
     override fun tableDdl(conn: Connection, schema: String, table: String): String {
-        val cols = listColumns(conn, schema, table)
-        val pkCols = cols.filter { it.primaryKey }.sortedBy { it.pkSeq }
-        val sb = StringBuilder("CREATE TABLE ").append(quote(table)).append(" (\n")
-        val lines = ArrayList<String>()
-        for (c in cols) {
-            val line = StringBuilder("  ").append(quote(c.name)).append(' ')
-                .append(c.displayType.ifBlank { c.typeName })
-            if (!c.nullable) line.append(" NOT NULL")
-            if (!c.defaultValue.isNullOrBlank()) line.append(" DEFAULT ").append(c.defaultValue)
-            lines.add(line.toString())
+        shadowStandardRead("tableDdl", conn) { standardTableDdl(it, schema, table) }
+        return restRead("tableDdl") {
+            val cols = restListColumns(conn, schema, table)
+            val pkCols = cols.filter { it.primaryKey }.sortedBy { it.pkSeq }
+            val sb = StringBuilder("CREATE TABLE ").append(quote(table)).append(" (\n")
+            val lines = ArrayList<String>()
+            for (c in cols) {
+                val line = StringBuilder("  ").append(quote(c.name)).append(' ')
+                    .append(c.displayType.ifBlank { c.typeName })
+                if (!c.nullable) line.append(" NOT NULL")
+                if (!c.defaultValue.isNullOrBlank()) line.append(" DEFAULT ").append(c.defaultValue)
+                lines.add(line.toString())
+            }
+            if (pkCols.isNotEmpty()) {
+                lines.add("  PRIMARY KEY (" + pkCols.joinToString(", ") { quote(it.name) } + ")")
+            }
+            sb.append(lines.joinToString(",\n")).append("\n);\n")
+            sb.toString()
         }
-        if (pkCols.isNotEmpty()) {
-            lines.add("  PRIMARY KEY (" + pkCols.joinToString(", ") { quote(it.name) } + ")")
-        }
-        sb.append(lines.joinToString(",\n")).append("\n);\n")
-        return sb.toString()
     }
 
     /** 空表 SUM 返回 NULL 时驱动的 getLong 会解析空串抛错 → 统计 SQL 统一 COALESCE 兜底为 0 */
     override fun sumOrZero(expr: String): String = "COALESCE(SUM($expr), 0)"
+
+    // ==================== 双读对照:标准 JDBC DatabaseMetaData 影子路径 ====================
+
+    /**
+     * 现有 REST 路径照常返回;同时在独立线程、独立连接上以标准 JDBC DatabaseMetaData 读同一份元数据并记结果。
+     * 标准 JDBC 抓到的表/字段用在服务端接口(即使字段注释/主键质量有缺陷)也可用于判定现场哪条链路正常。
+     * 影子读失败只记 WARN 不影响主路径;无 MetaReadContext(单测直连方言)时跳过。
+     */
+    private fun <T> shadowStandardRead(op: String, conn: Connection, block: (Connection) -> T) {
+        val ctx = SqlLogConnection.metaContextOf(conn) as? MetaReadContext ?: return
+        val open = ctx.openConnection ?: return
+        if (!DUAL_SLOTS.tryAcquire()) {
+            DpaJdbcLog.logger.info("DPA 元数据双读 跳过: op={} line=standard-jdbc 原因=并发影子已达上限", op)
+            return
+        }
+        val started = System.nanoTime()
+        DpaJdbcLog.logger.info("DPA 元数据双读 开始: op={} line=standard-jdbc datasourceId={}", op, ctx.datasourceId)
+        try {
+            DUAL_POOL.submit {
+                try {
+                    open.invoke().use { stdConn -> block(stdConn) }.also { result ->
+                        DpaJdbcLog.logger.info(
+                            "DPA 元数据双读 完成: op={} line=standard-jdbc datasourceId={} result=成功 count={} 耗时={}ms",
+                            op, ctx.datasourceId, resultSummary(result), elapsedMs(started))
+                    }
+                } catch (e: Throwable) {
+                    DpaJdbcLog.logger.warn(
+                        "DPA 元数据双读 完成: op={} line=standard-jdbc datasourceId={} result=失败 耗时={}ms: {}",
+                        op, ctx.datasourceId, elapsedMs(started), e.message ?: e.javaClass.simpleName, e)
+                } finally {
+                    DUAL_SLOTS.release()
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            DUAL_SLOTS.release()
+            DpaJdbcLog.logger.warn("DPA 元数据双读 跳过: op={} line=standard-jdbc 原因=线程池已关闭: {}", op, e.message, e)
+        }
+    }
+
+    /** REST 主路径的开始/完成/失败日志(op+line+结果规模+耗时),与标准 JDBC 影子行配对排查 */
+    private fun <T> restRead(op: String, block: () -> T): T {
+        val started = System.nanoTime()
+        DpaJdbcLog.logger.info("DPA 元数据双读 开始: op={} line=rest-api", op)
+        try {
+            val result = block()
+            DpaJdbcLog.logger.info(
+                "DPA 元数据双读 完成: op={} line=rest-api result=成功 count={} 耗时={}ms",
+                op, resultSummary(result), elapsedMs(started))
+            return result
+        } catch (e: Exception) {
+            DpaJdbcLog.logger.warn(
+                "DPA 元数据双读 完成: op={} line=rest-api result=失败 耗时={}ms: {}",
+                op, elapsedMs(started), e.message ?: e.javaClass.simpleName, e)
+            throw e
+        }
+    }
+
+    private fun elapsedMs(started: Long): Long = (System.nanoTime() - started) / 1_000_000
+
+    private fun resultSummary(result: Any?): String = when (result) {
+        is Collection<*> -> result.size.toString()
+        is Map<*, *> -> result.values.sumOf { (it as? Number)?.toInt() ?: 0 }.toString()
+        is Number -> result.toString()
+        is String -> "${result.length}字符"
+        else -> "-"
+    }
+
+    /** 标准 JDBC 表清单:同 DBeaver 的 DatabaseMetaData.getTables;不改写/拼接驱动返回的备注等 */
+    private fun standardListTables(conn: Connection): List<TableStat> {
+        val rows = ArrayList<TableStat>()
+        conn.metaData.getTables(null, null, "%", null).use { rs ->
+            while (rs.next()) {
+                val name = rs.getString("TABLE_NAME")?.trim().orEmpty()
+                if (name.isEmpty()) continue
+                rows.add(TableStat(name, null, null,
+                    rs.getString("REMARKS")?.trim().orEmpty(), ""))
+            }
+        }
+        return rows.sortedBy { it.name }
+    }
+
+    /** AbstractDialect 通用标准 JDBC 实现(单表字段:getPrimaryKeys/getIndexInfo/getColumns) */
+    private fun standardListColumns(conn: Connection, schema: String, table: String): List<ColumnMeta> =
+        super.listColumns(conn, schema, table)
+
+    /** AbstractDialect 通用标准 JDBC 实现(整库字段:getColumns(table=null),dpa-jdbc 会抛 ClassCastException) */
+    private fun standardListSchemaColumns(conn: Connection, schema: String): List<SchemaColumn> =
+        super.listSchemaColumns(conn, schema)
+
+    /** AbstractDialect 通用标准 JDBC 实现(单表 lite 字段) */
+    private fun standardListSchemaColumns(conn: Connection, schema: String, table: String): List<SchemaColumn> =
+        super.listSchemaColumns(conn, schema, table)
+
+    /** AbstractDialect 通用标准 JDBC 实现(索引:getIndexInfo) */
+    private fun standardListIndexes(conn: Connection, schema: String, table: String): List<IndexMeta> =
+        super.listIndexes(conn, schema, table)
+
+    /** AbstractDialect 通用标准 JDBC 实现(整库字段总数:getTables+getColumns(null)) */
+    private fun standardCountColumns(conn: Connection, schema: String): Long =
+        super.countColumns(conn, schema)
+
+    /** AbstractDialect 通用标准 JDBC 实现(按字段/索引元数据拼 DDL) */
+    private fun standardTableDdl(conn: Connection, schema: String, table: String): String =
+        AbstractDialect.buildTableDdl(::quote, schema, table,
+            standardListColumns(conn, schema, table), standardListIndexes(conn, schema, table))
 
     // ==================== REST 客户端(测试可覆盖) ====================
 

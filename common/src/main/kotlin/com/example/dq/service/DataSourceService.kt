@@ -313,7 +313,8 @@ class DataSourceService(
         // 出口统一包 SQL 日志代理:业务库全部 execute 打日志(独立 logger com.example.dq.sql);
         // 同时随连接携带元数据读上下文,方言层拦截器(MetaReadCachingDialect)据此把读到的
         // 库/schema/表/字段/索引等元数据兜底回填 meta_* 缓存(粒度未缓存才写,火忘异步)
-        val conn = SqlLogConnection.wrap(raw, MetaReadContext(datasourceId, resolvedDb ?: "", metaCacheRepo))
+        val conn = SqlLogConnection.wrap(raw, MetaReadContext(datasourceId, resolvedDb ?: "", metaCacheRepo,
+            openConnection = { getConnection(datasourceId, database) }))
         if (db != null) {
             dialect.useDatabase(conn, db)
         }
