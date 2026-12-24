@@ -293,9 +293,18 @@ open class DpaDialect : AbstractDialect() {
     private fun standardListColumns(conn: Connection, schema: String, table: String): List<ColumnMeta> =
         super.listColumns(conn, schema, table)
 
-    /** AbstractDialect 通用标准 JDBC 实现(整库字段:getColumns(table=null),dpa-jdbc 会抛 ClassCastException) */
-    private fun standardListSchemaColumns(conn: Connection, schema: String): List<SchemaColumn> =
-        super.listSchemaColumns(conn, schema)
+    /**
+     * 标准 JDBC 整库字段:先 getTables 拿表名,再逐表 getColumns(明确 tableName)。
+     * dpa-jdbc 的 getColumns 不支持 tableNamePattern=null(驱动直接 NPE),不能调无表名的整库重载。
+     */
+    private fun standardListSchemaColumns(conn: Connection, schema: String): List<SchemaColumn> {
+        val out = ArrayList<SchemaColumn>()
+        for (t in standardListTables(conn)) {
+            val table = t.name ?: continue
+            out.addAll(super.listSchemaColumns(conn, schema, table))
+        }
+        return out
+    }
 
     /** AbstractDialect 通用标准 JDBC 实现(单表 lite 字段) */
     private fun standardListSchemaColumns(conn: Connection, schema: String, table: String): List<SchemaColumn> =
@@ -305,9 +314,15 @@ open class DpaDialect : AbstractDialect() {
     private fun standardListIndexes(conn: Connection, schema: String, table: String): List<IndexMeta> =
         super.listIndexes(conn, schema, table)
 
-    /** AbstractDialect 通用标准 JDBC 实现(整库字段总数:getTables+getColumns(null)) */
-    private fun standardCountColumns(conn: Connection, schema: String): Long =
-        super.countColumns(conn, schema)
+    /** 标准 JDBC 整库字段总数:同整库字段,逐表 getColumns(不用 dpa-jdbc 会 NPE 的 getColumns(table=null)) */
+    private fun standardCountColumns(conn: Connection, schema: String): Long {
+        var count = 0L
+        for (t in standardListTables(conn)) {
+            val table = t.name ?: continue
+            count += super.listSchemaColumns(conn, schema, table).size
+        }
+        return count
+    }
 
     /** AbstractDialect 通用标准 JDBC 实现(按字段/索引元数据拼 DDL) */
     private fun standardTableDdl(conn: Connection, schema: String, table: String): String =
