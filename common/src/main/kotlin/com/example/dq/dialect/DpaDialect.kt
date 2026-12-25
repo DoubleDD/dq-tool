@@ -19,7 +19,9 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.sql.Types
 import java.time.Duration
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
@@ -58,6 +60,8 @@ open class DpaDialect : AbstractDialect() {
 
         private const val RESOURCE_TABLES = "/x-data-resource-service/resources/tables"
         private const val BULK_PAGE_SIZE = 100
+        /** 现场 2 万+ 表时不再走 REST 全量分页 + 逐表补备注,直接采用标准 JDBC shares 清单 */
+        private const val LARGE_TABLE_FAST_PATH_THRESHOLD = 5000
         private val JSON = ObjectMapper()
         private val HTTP: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 
@@ -68,6 +72,11 @@ open class DpaDialect : AbstractDialect() {
 
         /** 影子标准读最多占 2 条连接,避免慢时把业务连接池(max=workers+2)占满 */
         private val DUAL_SLOTS = Semaphore(2)
+
+        /** REST 表清单分页拉取线程池(第 1 页拿到 totalPages 后并行读剩余页) */
+        private val BULK_PAGE_POOL: ExecutorService = Executors.newFixedThreadPool(8) { r ->
+            Thread(r, "dpa-meta-pages").apply { isDaemon = true }
+        }
     }
 
     override fun type(): DbType = DbType.DPA
@@ -101,20 +110,8 @@ open class DpaDialect : AbstractDialect() {
 
     @Throws(SQLException::class)
     override fun listTables(conn: Connection, schema: String): List<TableStat> {
-        var rest: List<TableStat>? = null
-        var restError: Exception? = null
-        try {
-            rest = restRead("listTables") {
-                fetchAllTables(conn, includeColumns = false).map { t ->
-                    TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
-                }
-            }
-        } catch (e: Exception) {
-            restError = e
-        }
-
-        // 数据资源列表(/resources/tables)在现场可能少于中台共享表;标准 JDBC getTables 走 shares 接口,
-        // 与 DBeaver 同源。两路取并集:其余 REST 表保留注释,shares 独有的表也要出现在表列表里。
+        // 先读标准 JDBC shares 表名(与 DBeaver 同源):大 schema 只用这一条轻量路径,
+        // 2万+表时不去拉 REST 全量分页(200+ 页)和逐表备注(detail 请求 N 次),避免接口拖死。
         var standard: List<TableStat>? = null
         var standardError: Exception? = null
         val standardStarted = System.nanoTime()
@@ -129,6 +126,27 @@ open class DpaDialect : AbstractDialect() {
                 "DPA 表清单 standard-jdbc 失败: 耗时={}ms: {}",
                 elapsedMs(standardStarted), e.message ?: e.javaClass.simpleName, e)
         }
+        if (standard != null && standard.size >= LARGE_TABLE_FAST_PATH_THRESHOLD) {
+            DpaJdbcLog.logger.info(
+                "DPA 表清单大 schema 快速路径: standard-jdbc={} 阈值={} 跳过 REST 全量分页与 shares-only 备注补齐",
+                standard.size, LARGE_TABLE_FAST_PATH_THRESHOLD)
+            return standard
+        }
+
+        var rest: List<TableStat>? = null
+        var restError: Exception? = null
+        try {
+            rest = restRead("listTables") {
+                fetchAllTables(conn, includeColumns = false).map { t ->
+                    TableStat(t.name, null, null, commentOf(t.friendlyName, t.description), "")
+                }
+            }
+        } catch (e: Exception) {
+            restError = e
+        }
+
+        // 数据资源列表(/resources/tables)在现场可能少于中台共享表;标准 JDBC getTables 走 shares 接口,
+        // 与 DBeaver 同源。两路取并集:其余 REST 表保留注释,shares 独有的表也要出现在表列表里。
         if (rest == null && standard == null) {
             throw restError ?: standardError ?: SQLException("数据中台表清单读取失败")
         }
@@ -176,9 +194,17 @@ open class DpaDialect : AbstractDialect() {
 
     @Throws(SQLException::class)
     override fun countTablesBySchema(conn: Connection): Map<String, Int> {
-        // 必须与 listTables 的并集口径一致,否则库列表表数量会少于实际表列表
+        // 与 DBeaver 同源的标准 JDBC shares 清单就是全量表数量:一句 getTables 返回,不跑 listTables
+        // 全量分页/备注补齐(2万+表时 schema-stats 会把表列表再次拖死);失败才回落轻量 REST totalElements。
+        try {
+            return mapOf(SCHEMA_NAME to standardListTables(conn).size)
+        } catch (e: Exception) {
+            DpaJdbcLog.logger.warn("DPA 表数量 standard-jdbc 失败,回落 REST: {}", e.message ?: e.javaClass.simpleName)
+        }
         return restRead("countTablesBySchema") {
-            mapOf(SCHEMA_NAME to listTables(conn, SCHEMA_NAME).size)
+            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=1&pageNum=1")
+            val total = root.path("totalElements").takeIf { it.isNumber }?.asInt()
+            mapOf(SCHEMA_NAME to (total ?: root.path("data").size()))
         }
     }
 
@@ -483,10 +509,7 @@ open class DpaDialect : AbstractDialect() {
      */
     private fun fetchAllTables(conn: Connection, includeColumns: Boolean = true): List<DpaTable> {
         val all = LinkedHashMap<String, DpaTable>()
-        var page = 1
-        var totalPages = 1
-        while (page <= totalPages) {
-            val root = metadataRoot(conn, "$RESOURCE_TABLES?pageSize=$BULK_PAGE_SIZE&pageNum=$page&returnColumn=$includeColumns")
+        fun merge(root: JsonNode) {
             val data = root.path("data")
             if (data.isArray) {
                 for (n in data) {
@@ -494,8 +517,33 @@ open class DpaDialect : AbstractDialect() {
                     if (t.name.isNotEmpty()) all.putIfAbsent(t.name, t)
                 }
             }
-            totalPages = root.path("totalPages").asInt(1).coerceAtLeast(1)
-            page++
+        }
+        fun pagePath(page: Int) =
+            "$RESOURCE_TABLES?pageSize=$BULK_PAGE_SIZE&pageNum=$page&returnColumn=$includeColumns"
+
+        val first = metadataRoot(conn, pagePath(1))
+        merge(first)
+        val totalPages = first.path("totalPages").asInt(1).coerceAtLeast(1)
+        if (totalPages > 1) {
+            // 2 万张表 / pageSize=100 是 200 页,串行要 1 分钟以上:拿到 totalPages 后 8 路由并行拉
+            val futures = (2..totalPages).map { page ->
+                BULK_PAGE_POOL.submit(Callable { metadataRoot(conn, pagePath(page)) })
+            }
+            try {
+                for (f in futures) merge(f.get())
+            } catch (e: ExecutionException) {
+                futures.forEach { it.cancel(true) }
+                val cause = e.cause
+                when (cause) {
+                    is SQLException -> throw cause
+                    is RuntimeException -> throw cause
+                    else -> throw SQLException("数据中台元数据分页读取失败: ${cause?.message}", cause)
+                }
+            } catch (e: InterruptedException) {
+                futures.forEach { it.cancel(true) }
+                Thread.currentThread().interrupt()
+                throw SQLException("数据中台元数据分页读取被中断", e)
+            }
         }
         return all.values.sortedBy { it.name }
     }

@@ -118,7 +118,37 @@ class DpaDialectTest {
     }
 
     @Test
-    fun `countTablesBySchema 与 listTables 并集口径一致且 countColumns 汇总批量字段`() {
+    fun `大 schema 表清单走标准 JDBC 快速路径且不再拉 REST 分页和逐表备注`() {
+        val conn = mockk<Connection>(relaxed = true)
+        val meta = mockk<DatabaseMetaData>(relaxed = true)
+        val rs = mockk<ResultSet>(relaxed = true)
+        val names = (1..5000).map { "t$it" }
+        every { conn.metaData } returns meta
+        every { meta.getTables(null, null, "%", null) } returns rs
+        every { rs.next() } returnsMany (List(names.size) { true } + false)
+        every { rs.getString("TABLE_NAME") } returnsMany names
+        every { rs.getString("REMARKS") } returns ""
+        var restCalls = 0
+        val d = fixtureDialect { restCalls++; error("大 schema 不应再走 REST 全量分页/逐表备注") }
+
+        val tables = d.listTables(conn, "default")
+
+        assertEquals(5000, tables.size)
+        assertEquals(0, restCalls)
+    }
+
+    @Test
+    fun `REST 表清单多页时并发拉全且按表名排序`() {
+        val d = fixtureDialect { path ->
+            val page = Regex("pageNum=(\\d+)").find(path)!!.groupValues[1].toInt()
+            om.readTree("""{"code":200,"totalPages":3,"data":[{"name":"t${4 - page}"}]}""")
+        }
+        val tables = d.listTables(mockk(relaxed = true), "default")
+        assertEquals(listOf("t1", "t2", "t3"), tables.map { it.name })
+    }
+
+    @Test
+    fun `countTablesBySchema 优先取标准 JDBC 表数量且 countColumns 汇总批量字段`() {
         val restRoot = bulkRoot("""[
             {"name":"t1","friendlyName":"表一","columns":[]},
             {"name":"t2","columns":[]}
@@ -141,10 +171,10 @@ class DpaDialectTest {
         // shares 独有的表用 REST 明细接口补回 friendlyName/description 备注
         assertEquals("表三 — 共享表", merged[2].comment)
 
-        // countTablesBySchema 必须走同一个并集口径,不能退回 REST totalElements=2
+        // countTablesBySchema 用 shares 标准 JDBC 表数量,不再为了计数重跑 listTables 全量分页
         every { rs.next() } returnsMany listOf(true, true, false)
         every { rs.getString("TABLE_NAME") } returnsMany listOf("t2", "t3")
-        assertEquals(mapOf("default" to 3), d.countTablesBySchema(conn))
+        assertEquals(mapOf("default" to 2), d.countTablesBySchema(conn))
 
         val bulk = bulkRoot("""[
             {"name":"t1","columns":[{"name":"a","type":"bigint"},{"name":"b","type":"string"}]},

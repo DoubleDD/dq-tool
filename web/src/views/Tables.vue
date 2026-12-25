@@ -95,10 +95,10 @@
 
     <!-- max-height 由视口计算:表头固定 + 纵向滚动;列宽超出容器自动出横向滚动 -->
     <div ref="tableWrapRef">
-      <el-table :data="filteredTables" v-loading="loading" border row-key="name" :max-height="tableMaxHeight" @selection-change="onSelectionChange">
+      <el-table :data="pagedTables" v-loading="loading" border row-key="name" :max-height="tableMaxHeight" @selection-change="onSelectionChange" @sort-change="onSortChange">
       <el-table-column v-if="!filterTagId" type="selection" width="45" reserve-selection fixed="left" />
-      <el-table-column type="index" label="序号" width="60" fixed="left" />
-      <el-table-column prop="name" label="表名" min-width="180" sortable show-overflow-tooltip fixed="left">
+      <el-table-column type="index" label="序号" width="60" fixed="left" :index="tableIndex" />
+      <el-table-column prop="name" label="表名" min-width="180" sortable="custom" show-overflow-tooltip fixed="left">
         <template #default="{ row }">
           <el-link type="primary" @click="goTableDetail(row)">{{ row.name }}</el-link>
         </template>
@@ -169,7 +169,7 @@
           <span v-else style="color: var(--el-text-color-placeholder)">-</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="colVisible('rows')" key="rows" label="行数" width="140" sortable :sort-method="(a, b) => (effectiveRows(a).value ?? -1) - (effectiveRows(b).value ?? -1)">
+      <el-table-column v-if="colVisible('rows')" key="rows" label="行数" width="140" sortable="custom">
         <template #header>
           <el-tooltip placement="top" :show-after="200">
             <template #content>
@@ -187,7 +187,7 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="colVisible('size')" key="size" label="总大小" width="140" sortable :sort-method="(a, b) => (effectiveSize(a) ?? -1) - (effectiveSize(b) ?? -1)">
+      <el-table-column v-if="colVisible('size')" key="size" label="总大小" width="140" sortable="custom">
         <template #header>
           <el-tooltip placement="top" :show-after="200">
             <template #content>
@@ -198,7 +198,7 @@
         </template>
         <template #default="{ row }">{{ formatBytes(effectiveSize(row)) }}</template>
       </el-table-column>
-      <el-table-column v-if="colVisible('scanTime')" key="scanTime" label="最近扫描时间" width="170" sortable :sort-method="(a, b) => latestScanTime(a) - latestScanTime(b)">
+      <el-table-column v-if="colVisible('scanTime')" key="scanTime" label="最近扫描时间" width="170" sortable="custom">
         <template #default="{ row }">
           <span v-if="latestScans[row.name]">{{ formatDateTime(latestScans[row.name].finishedAt) }}</span>
           <span v-else style="color: var(--el-text-color-placeholder)">-</span>
@@ -226,6 +226,16 @@
         </template>
       </el-table-column>
     </el-table>
+    <div class="table-pagination">
+      <el-pagination
+        v-model:current-page="tablePage"
+        v-model:page-size="tablePageSize"
+        :total="filteredTables.length"
+        :page-sizes="[50, 100, 200, 500]"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+      />
+    </div>
     </div>
 
     <!-- 开始扫描:共享扫描对话框(字段/提交逻辑全量内聚在组件内) -->
@@ -361,6 +371,10 @@ function onExportCommand(cmd) {
 // schema 下所有基表的字段总数(业务库元数据查询,失败时显示 -)
 const columnCount = ref(null)
 const keyword = ref('')
+// 表列表前端分页:2万+表时 Element Plus 一次性渲染全部行会卡死,只把当前页交给 el-table
+const tablePage = ref(1)
+const tablePageSize = ref(100)
+const COLUMN_COUNT_SKIP_LIMIT = 5000
 
 // 可自定义显示列(表名/序号/操作列固定显示);存隐藏列而非可见列,新增列对老用户默认显示
 const COLUMN_DEFS = [
@@ -623,6 +637,44 @@ const filteredTables = computed(() => {
   return list
 })
 
+// 分页后 el-table 的排序只作用于当前页;改由 sort-change 自己维护全量排序状态(列上 sortable="custom")
+// 先排 filteredTables 再切页,这样点「行数/总大小/最近扫描时间」仍按全库排
+const tableSort = ref({ key: '', order: '' })
+function compareTables(a, b, key) {
+  if (key === 'name') return String(a.name || '').localeCompare(String(b.name || ''))
+  if (key === 'rows') return (effectiveRows(a).value ?? -1) - (effectiveRows(b).value ?? -1)
+  if (key === 'size') return (effectiveSize(a) ?? -1) - (effectiveSize(b) ?? -1)
+  if (key === 'scanTime') return latestScanTime(a) - latestScanTime(b)
+  return 0
+}
+function onSortChange({ column, order }) {
+  tableSort.value = { key: column?.key || column?.property || '', order: order || '' }
+  tablePage.value = 1
+}
+const sortedTables = computed(() => {
+  const { key, order } = tableSort.value
+  if (!key || !order) return filteredTables.value
+  const list = [...filteredTables.value]
+  const dir = order === 'descending' ? -1 : 1
+  list.sort((a, b) => compareTables(a, b, key) * dir)
+  return list
+})
+
+const pagedTables = computed(() => {
+  const start = (tablePage.value - 1) * tablePageSize.value
+  return sortedTables.value.slice(start, start + tablePageSize.value)
+})
+
+function tableIndex(i) {
+  return (tablePage.value - 1) * tablePageSize.value + i + 1
+}
+
+// 筛选/页大小变化后回到第 1 页;数据变少导致当前页越界时也回到第 1 页
+watch([keyword, dataFilter, selectedTagIds, filterTagId, tablePageSize], () => { tablePage.value = 1 }, { deep: true })
+watch(() => filteredTables.value.length, (len) => {
+  if ((tablePage.value - 1) * tablePageSize.value >= len) tablePage.value = 1
+})
+
 // 递增加载序号:表清单刷新与单独回源的字段总数都可能并发回来,只认最新一轮
 let loadSeq = 0
 
@@ -648,6 +700,7 @@ async function load(refresh = false) {
     ])
     if (seq !== loadSeq) return
     tables.value = tablesResp.data || []
+    tablePage.value = 1
     cacheFallback.value = tablesResp.headers?.['x-dq-cache-fallback'] === 'true'
     latestScans.value = latest || {}
     docs.value = tableDocs || {}
@@ -656,9 +709,12 @@ async function load(refresh = false) {
     tableSystems.value = systemMap || {}
     // 字段总数需业务库元数据(DPA 还要拉整库字段),是可选统计:独立回源、静默失败,
     // 不阻塞表清单渲染;超时/失败就显示 -,不再弹「操作失败」盖住已加载的表
-    request.get(`${base}/column-count${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`, { _silent: true })
-      .then((count) => { if (seq === loadSeq) columnCount.value = count })
-      .catch(() => {})
+    // 2万+表时字段总数要整库 returnColumn=true,会拖垮后端;大 schema 不做这个可选统计,显示 -
+    if (tables.value.length <= COLUMN_COUNT_SKIP_LIMIT) {
+      request.get(`${base}/column-count${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`, { _silent: true })
+        .then((count) => { if (seq === loadSeq) columnCount.value = count })
+        .catch(() => {})
+    }
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -858,6 +914,11 @@ onUnmounted(() => {
 }
 .toolbar-actions :deep(.el-button) {
   margin-left: 0;
+}
+.table-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 .table-tag {
   margin: 0 4px 2px 0;

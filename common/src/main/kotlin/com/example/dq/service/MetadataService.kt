@@ -231,7 +231,17 @@ class MetadataService(
             readCache = { metaCacheRepo.listTables(datasourceId, cacheKey, schema).map { it.toTableStat() } },
             readSnapshot = { tablesFromScanSnapshot(datasourceId, dbKeys, schema) },
         ) {
-            val fresh = fetchTables(datasourceId, database, schema)
+            // 大 schema 的 DPA 快速路径只回表名(不做逐表备注补齐):刷新时用本地已有备注兜底,
+            // 避免 2 万张表刷新一次把之前补回的 friendlyName/description 全部冲成空
+            val oldComments = if (cacheReady) {
+                metaCacheRepo.listTables(datasourceId, cacheKey, schema)
+                    .mapNotNull { c -> c.comment?.takeIf { it.isNotBlank() }?.let { c.tableName to it } }
+                    .toMap()
+            } else emptyMap()
+            val fetched = fetchTables(datasourceId, database, schema)
+            val fresh = if (oldComments.isEmpty()) fetched else fetched.map { t ->
+                if (t.comment.isNullOrBlank() && t.name != null) t.copy(comment = oldComments[t.name]) else t
+            }
             metaCacheRepo.replaceTables(datasourceId, db, schema, fresh.map { it.toCached() })
             fresh
         }
