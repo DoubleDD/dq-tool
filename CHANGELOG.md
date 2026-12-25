@@ -1,5 +1,15 @@
 # 更新日志
 
+## 2.0.29 (2026-12-25)
+
+### 修复
+
+- **数据中台 dpa-jdbc shares 独有表缺少备注**:标准 JDBC `getTables` 只返回 name/id、REMARKS 为空;表清单并集后对 shares 独有表逐表调 `/resources/tables/{name}?returnColumn=true&returnTag=false`,用 friendlyName/description 补回 comment(仅小 schema 补齐,见下方大表优化)。
+
+### 优化
+
+- **数据中台 2 万+表表列表接口卡死**:`listTables` 先读标准 JDBC shares 表清单,`standard-jdbc >= 5000` 走大 schema 快速路径直接返回,跳过 `/resources/tables` 200+ 页串行分页与 shares-only 逐表备注补齐;5000 表以下 REST 分页按 `totalPages` 由 `dpa-meta-pages` 8 线程并发拉取;`countTablesBySchema` 直接取 shares 表数量,不再回调 `listTables`;刷新时用本地旧 comment 给快速路径留空的同名表兜底(不覆盖新注释)。前端表列表改客户端分页(默认 100 条/页,可选 50/100/200/500),列头排序在全量数据排好后切页;表数 > 5000 时不再自动请求 `/column-count`,字段数量显示 `-`。
+
 ## 2.0.28 (2026-12-24)
 
 ### 修复
