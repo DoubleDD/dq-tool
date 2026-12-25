@@ -10,6 +10,7 @@ import com.example.dq.model.SchemaColumn
 import com.example.dq.model.SchemaDictApplyResult
 import com.example.dq.model.SchemaDictDescRequest
 import com.example.dq.model.SchemaStat
+import com.example.dq.model.TablePageResult
 import com.example.dq.model.TableStat
 import com.example.dq.repository.MetaCacheRepository
 import com.example.dq.repository.ScanRepository
@@ -28,6 +29,7 @@ class MetadataService(
     private val schemaStatRepo: SchemaStatRepository,
     private val schemaDocRepo: SchemaDocRepository,
     private val metaCacheRepo: MetaCacheRepository,
+    private val tagService: TagService? = null,
 ) {
 
     /**
@@ -255,6 +257,39 @@ class MetadataService(
         dataSourceService.getConnection(datasourceId, database).use { conn ->
             return dialect.listTables(conn, schema)
         }
+    }
+
+    /**
+     * 表列表服务端分页:筛选/排序/切片都在服务端完成,HTTP 响应只给当前页与汇总。
+     * 数据仍读本地 H2 表缓存(缓存未就绪/refresh=true 时走 listTables 回源并覆盖缓存);
+     * 行数/大小/扫描时间与前端旧口径一致:已全量扫描的 totalRows/sizeBytes 优先。
+     */
+    @Throws(SQLException::class)
+    fun listTablesPage(
+        datasourceId: Long,
+        database: String?,
+        schema: String,
+        page: Int = 1,
+        pageSize: Int = 100,
+        keyword: String? = null,
+        sortField: String? = null,
+        sortOrder: String? = null,
+        dataFilter: String? = null,
+        filterTagId: Long? = null,
+        tagIds: List<Long> = emptyList(),
+        refresh: Boolean = false,
+        allItems: Boolean = false,
+    ): TablePageResult {
+        val all = listTables(datasourceId, database, schema, refresh)
+        val latest = latestScanJobsByTable(datasourceId, database, schema)
+        val tagsByTable = if (filterTagId != null || tagIds.isNotEmpty()) {
+            tagService?.tableTags(datasourceId, database, schema).orEmpty()
+        } else emptyMap()
+        return TablePageAssembler.assemble(
+            allTables = all, latest = latest, tagsByTable = tagsByTable,
+            page = page, pageSize = pageSize, keyword = keyword, sortField = sortField, sortOrder = sortOrder,
+            dataFilter = dataFilter, filterTagId = filterTagId, tagIds = tagIds, allItems = allItems,
+        )
     }
 
     /** 表列表页汇总:schema 字段总数;本地缓存优先,refresh=true 回源覆盖;回源失败且有缓存则降级 */

@@ -443,6 +443,7 @@ public class WebServer {
         routes.get("/api/datasources/{dsId}/schema-stats", ctx -> metaCtrl.get().listSchemaStats(ctx));
         routes.get("/api/datasources/{dsId}/export-dbstruct-word", ctx -> metaCtrl.get().exportDbStructWord(ctx));
         routes.get("/api/datasources/{dsId}/schemas/{schema}/tables", ctx -> metaCtrl.get().listTables(ctx));
+        routes.get("/api/datasources/{dsId}/schemas/{schema}/tables-page", ctx -> metaCtrl.get().tablePage(ctx));
         routes.get("/api/datasources/{dsId}/schemas/{schema}/tables/{table}/columns", ctx -> metaCtrl.get().tableColumns(ctx));
         routes.get("/api/datasources/{dsId}/schemas/{schema}/tables/{table}/indexes", ctx -> metaCtrl.get().tableIndexes(ctx));
         routes.get("/api/datasources/{dsId}/schemas/{schema}/tables/{table}/ddl", ctx -> metaCtrl.get().tableDdl(ctx));

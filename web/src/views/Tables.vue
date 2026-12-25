@@ -8,7 +8,7 @@
           <el-button>导出<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="current" :disabled="!filteredTables.length">导出当前列表</el-dropdown-item>
+              <el-dropdown-item command="current" :disabled="!tableTotal">导出当前列表</el-dropdown-item>
               <el-dropdown-item command="latest" :disabled="!hasLatestScans">导出扫描结果</el-dropdown-item>
               <el-dropdown-item command="report" :disabled="exporting">导出扫描报告</el-dropdown-item>
             </el-dropdown-menu>
@@ -82,20 +82,20 @@
       </el-popover>
     </div>
 
-    <el-alert v-if="tables.length" type="success" :closable="false" style="margin-bottom: 12px">
-      <span style="margin-right: 24px">总行数: 约 {{ formatNumber(totalEstRows) }}</span>
-      <span style="margin-right: 24px">总大小: {{ formatBytes(totalSizeBytes) }}</span>
-      <span style="margin-right: 24px">表数量: {{ tables.length }}</span>
+    <el-alert v-if="tableSummary.tableCount" type="success" :closable="false" style="margin-bottom: 12px">
+      <span style="margin-right: 24px">总行数: 约 {{ formatNumber(tableSummary.totalEstRows) }}</span>
+      <span style="margin-right: 24px">总大小: {{ formatBytes(tableSummary.totalSizeBytes) }}</span>
+      <span style="margin-right: 24px">表数量: {{ tableSummary.tableCount }}</span>
       <span style="margin-right: 24px">字段数量: {{ columnCount === null ? '-' : formatNumber(columnCount) }}</span>
       <span>
         空表数量:
-        <el-link type="primary" :disabled="!emptyTables.length" @click="dataFilter = 'noData'">{{ emptyTables.length }}</el-link>
+        <el-link type="primary" :disabled="!tableSummary.emptyCount" @click="dataFilter = 'noData'">{{ tableSummary.emptyCount }}</el-link>
       </span>
     </el-alert>
 
     <!-- max-height 由视口计算:表头固定 + 纵向滚动;列宽超出容器自动出横向滚动 -->
     <div ref="tableWrapRef">
-      <el-table :data="pagedTables" v-loading="loading" border row-key="name" :max-height="tableMaxHeight" @selection-change="onSelectionChange" @sort-change="onSortChange">
+      <el-table :data="tables" v-loading="loading" border row-key="name" :max-height="tableMaxHeight" @selection-change="onSelectionChange" @sort-change="onSortChange">
       <el-table-column v-if="!filterTagId" type="selection" width="45" reserve-selection fixed="left" />
       <el-table-column type="index" label="序号" width="60" fixed="left" :index="tableIndex" />
       <el-table-column prop="name" label="表名" min-width="180" sortable="custom" show-overflow-tooltip fixed="left">
@@ -230,10 +230,12 @@
       <el-pagination
         v-model:current-page="tablePage"
         v-model:page-size="tablePageSize"
-        :total="filteredTables.length"
+        :total="tableTotal"
         :page-sizes="[50, 100, 200, 500]"
         layout="total, sizes, prev, pager, next, jumper"
         background
+        @current-change="onPageChange"
+        @size-change="onPageSizeChange"
       />
     </div>
     </div>
@@ -338,24 +340,32 @@ async function exportReport() {
 }
 
 /** 导出当前过滤后的表列表 Excel(列与页面一致,行数/大小取值口径同表格展示) */
-function exportExcel() {
+async function exportExcel() {
   const headers = ['表名', '注释', '标记', '所属系统', '描述', '引擎/表空间', '行数', '总大小', '最近扫描时间']
-  const rows = filteredTables.value.map((t) => {
-    const er = effectiveRows(t)
-    const latest = latestScans.value[t.name]
-    return [
-      cellText(t.name),
-      cellText(t.comment),
-      (tableTags.value[t.name] || []).map((tag) => tag.name).join(', '),
-      cellText(tableSystems.value[t.name]),
-      cellText(docs.value[t.name]),
-      cellText(t.storageInfo),
-      er.value === null || er.value === undefined ? '' : (er.exact ? '' : '约 ') + formatNumber(er.value),
-      formatBytes(effectiveSize(t)),
-      latest ? formatDateTime(latest.finishedAt) : ''
-    ]
-  })
-  exportListToExcel(`表列表-${schemaLabel.value}`, headers, rows, '表列表')
+  try {
+    // 服务端分页后前端只有当前页;导出当前筛选的全部行要单独向后端要 allItems(仍应用 keyword/标记/数据筛选/排序)
+    const base = `/datasources/${dsId}/schemas/${encodeURIComponent(schema)}`
+    const resp = await request.get(`${base}/tables-page?${tablePageQuery({ all: true })}`, { _raw: true })
+    const allRows = resp.data?.items || []
+    const rows = allRows.map((t) => {
+      const er = effectiveRows(t)
+      const latest = latestScans.value[t.name]
+      return [
+        cellText(t.name),
+        cellText(t.comment),
+        (tableTags.value[t.name] || []).map((tag) => tag.name).join(', '),
+        cellText(tableSystems.value[t.name]),
+        cellText(docs.value[t.name]),
+        cellText(t.storageInfo),
+        er.value === null || er.value === undefined ? '' : (er.exact ? '' : '约 ') + formatNumber(er.value),
+        formatBytes(effectiveSize(t)),
+        latest ? formatDateTime(latest.finishedAt) : ''
+      ]
+    })
+    exportListToExcel(`表列表-${schemaLabel.value}`, headers, rows, '表列表')
+  } catch {
+    // 导出失败由响应拦截器统一提示
+  }
 }
 
 /** 导出下拉:当前列表(页面所见行)/扫描结果(每表最新 DONE 快照,弹窗选列)/扫描报告(Word 调研报告) */
@@ -603,77 +613,81 @@ function effectiveSize(row) {
 
 // 数据筛选:'' 全部 / hasData 有数据(有效行数>0) / noData 无数据(有效行数为 0 或未知)
 const dataFilter = ref('')
-// 空表:行数为 0(含未知)的表,已全量扫描的按精确值算
-const emptyTables = computed(() => tables.value.filter((t) => !effectiveRows(t).value))
-// 库级汇总:行数/大小按各表有效值(扫描准确值优先)求和
-const totalEstRows = computed(() => tables.value.reduce((sum, t) => sum + (effectiveRows(t).value || 0), 0))
-const totalSizeBytes = computed(() => tables.value.reduce((sum, t) => sum + (effectiveSize(t) || 0), 0))
+// 服务端分页状态:当前页数据 tables 仅当前页,总数/汇总来自后端 table-page 响应
+const tableTotal = ref(0)
+const tableSummary = ref({ tableCount: 0, totalEstRows: 0, totalSizeBytes: 0, emptyCount: 0 })
 
-// 当前扫描范围内的表:单表 > 勾选 > 全库(供 ScanDialog 的大小上限跳过提示)
+// 当前扫描范围内的表:单表 > 勾选 > 全库(全库不再持全量数组 -> null,ScanDialog 不显示大小上限跳过数)
 const scopeTables = computed(() => {
   if (singleTable.value) return tables.value.filter((t) => t.name === singleTable.value)
-  return selectedTables.value.length ? selectedTables.value : tables.value
+  return selectedTables.value.length ? selectedTables.value : null
 })
 
-const filteredTables = computed(() => {
-  let list = tables.value
-  if (dataFilter.value === 'noData') list = emptyTables.value
-  else if (dataFilter.value === 'hasData') list = list.filter((t) => !!effectiveRows(t).value)
-  // 标记筛选只读模式:该库 table-tags map 中含该 tagId 的表
-  if (filterTagId.value) {
-    list = list.filter((t) =>
-      (tableTags.value[t.name] || []).some((tag) => String(tag.id) === filterTagId.value))
-  }
-  // 本地标记多选筛选:选中的标记中任一命中即展示(OR)
-  if (selectedTagIds.value.length) {
-    list = list.filter((t) =>
-      (tableTags.value[t.name] || []).some((tag) => selectedTagIds.value.includes(String(tag.id))))
-  }
-  const kw = keyword.value.trim().toLowerCase()
-  if (kw) {
-    list = list.filter((t) =>
-      t.name.toLowerCase().includes(kw) || (t.comment || '').toLowerCase().includes(kw))
-  }
-  return list
-})
-
-// 分页后 el-table 的排序只作用于当前页;改由 sort-change 自己维护全量排序状态(列上 sortable="custom")
-// 先排 filteredTables 再切页,这样点「行数/总大小/最近扫描时间」仍按全库排
+// 排序改为服务端 sort 参数,在全量筛选结果上排完再分页(sortable="custom")
 const tableSort = ref({ key: '', order: '' })
-function compareTables(a, b, key) {
-  if (key === 'name') return String(a.name || '').localeCompare(String(b.name || ''))
-  if (key === 'rows') return (effectiveRows(a).value ?? -1) - (effectiveRows(b).value ?? -1)
-  if (key === 'size') return (effectiveSize(a) ?? -1) - (effectiveSize(b) ?? -1)
-  if (key === 'scanTime') return latestScanTime(a) - latestScanTime(b)
-  return 0
-}
 function onSortChange({ column, order }) {
   tableSort.value = { key: column?.key || column?.property || '', order: order || '' }
   tablePage.value = 1
+  fetchTablePage()
 }
-const sortedTables = computed(() => {
-  const { key, order } = tableSort.value
-  if (!key || !order) return filteredTables.value
-  const list = [...filteredTables.value]
-  const dir = order === 'descending' ? -1 : 1
-  list.sort((a, b) => compareTables(a, b, key) * dir)
-  return list
-})
 
-const pagedTables = computed(() => {
-  const start = (tablePage.value - 1) * tablePageSize.value
-  return sortedTables.value.slice(start, start + tablePageSize.value)
-})
+// 构造服务端分页请求参数:搜索/数据筛选/标记筛选/排序全部下推,前端不再持有全量表
+function tablePageQuery({ all = false } = {}) {
+  const p = new URLSearchParams()
+  if (db) p.set('db', db)
+  p.set('page', String(tablePage.value))
+  p.set('pageSize', String(tablePageSize.value))
+  const kw = keyword.value.trim()
+  if (kw) p.set('keyword', kw)
+  if (dataFilter.value) p.set('dataFilter', dataFilter.value)
+  if (filterTagId.value) p.set('filterTagId', filterTagId.value)
+  for (const id of selectedTagIds.value) p.append('tagIds', String(id))
+  if (tableSort.value.order) {
+    p.set('sort', tableSort.value.key || 'name')
+    p.set('order', tableSort.value.order === 'descending' ? 'desc' : 'asc')
+  }
+  if (all) p.set('all', 'true')
+  return p.toString()
+}
+
+let tablePageSeq = 0
+async function fetchTablePage(refresh = false, loadGuard = null) {
+  const seq = ++tablePageSeq
+  loading.value = true
+  try {
+    const base = `/datasources/${dsId}/schemas/${encodeURIComponent(schema)}`
+    const resp = await request.get(`${base}/tables-page?${tablePageQuery()}${refresh ? '&refresh=true' : ''}`, { _raw: true })
+    if (seq !== tablePageSeq || (loadGuard !== null && loadGuard !== loadSeq)) return
+    const d = resp.data || {}
+    tables.value = d.items || []
+    tableTotal.value = d.total || 0
+    tableSummary.value = {
+      tableCount: d.tableCount || 0,
+      totalEstRows: d.totalEstRows || 0,
+      totalSizeBytes: d.totalSizeBytes || 0,
+      emptyCount: d.emptyCount || 0
+    }
+    if (d.page && d.page !== tablePage.value) tablePage.value = d.page
+    cacheFallback.value = resp.headers?.['x-dq-cache-fallback'] === 'true'
+  } finally {
+    if (seq === tablePageSeq) loading.value = false
+  }
+}
 
 function tableIndex(i) {
   return (tablePage.value - 1) * tablePageSize.value + i + 1
 }
 
-// 筛选/页大小变化后回到第 1 页;数据变少导致当前页越界时也回到第 1 页
-watch([keyword, dataFilter, selectedTagIds, filterTagId, tablePageSize], () => { tablePage.value = 1 }, { deep: true })
-watch(() => filteredTables.value.length, (len) => {
-  if ((tablePage.value - 1) * tablePageSize.value >= len) tablePage.value = 1
+function onPageChange() { fetchTablePage() }
+function onPageSizeChange() { tablePage.value = 1; fetchTablePage() }
+
+// 过滤/搜索走服务端:改动条件回第1页再请求;关键词防抖 300ms
+let keywordTimer = null
+watch(keyword, () => {
+  if (keywordTimer) clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => { tablePage.value = 1; fetchTablePage() }, 300)
 })
+watch([dataFilter, selectedTagIds, filterTagId], () => { tablePage.value = 1; fetchTablePage() }, { deep: true })
 
 // 递增加载序号:表清单刷新与单独回源的字段总数都可能并发回来,只认最新一轮
 let loadSeq = 0
@@ -683,34 +697,32 @@ async function load(refresh = false) {
   loading.value = true
   cacheFallback.value = false
   columnCount.value = null
+  tablePage.value = 1
   try {
     const base = `/datasources/${dsId}/schemas/${encodeURIComponent(schema)}`
     // refresh=true 时表清单强制从业务库拉最新结构并覆盖本地缓存;其余数据为本地 H2/实时查询,不受 refresh 影响
     const q = dbQuery()
-    const tablesUrl = `${base}/tables${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`
     // 最新扫描映射/表说明查的是本地 H2,失败时仅影响表名是否可点与说明展示,不阻塞表列表
-    const [tablesResp, latest, tableDocs, tagMap, collects, systemMap] = await Promise.all([
-      // 取原始响应以读取降级响应头 X-Dq-Cache-Fallback(数据源不可达时后端返回本地缓存)
-      request.get(tablesUrl, { _raw: true }),
-      request.get(`${base}/latest-scan-jobs${dbQuery()}`).catch(() => ({})),
-      request.get(`${base}/table-docs${dbQuery()}`).catch(() => ({})),
-      request.get(`${base}/table-tags${dbQuery()}`).catch(() => ({})),
-      request.get(`${base}/manual-collects${dbQuery()}`).catch(() => ({})),
-      request.get(`${base}/table-systems${dbQuery()}`).catch(() => ({}))
+    const [latest, tableDocs, tagMap, collects, systemMap] = await Promise.all([
+      request.get(`${base}/latest-scan-jobs${q}`).catch(() => ({})),
+      request.get(`${base}/table-docs${q}`).catch(() => ({})),
+      request.get(`${base}/table-tags${q}`).catch(() => ({})),
+      request.get(`${base}/manual-collects${q}`).catch(() => ({})),
+      request.get(`${base}/table-systems${q}`).catch(() => ({}))
     ])
     if (seq !== loadSeq) return
-    tables.value = tablesResp.data || []
-    tablePage.value = 1
-    cacheFallback.value = tablesResp.headers?.['x-dq-cache-fallback'] === 'true'
     latestScans.value = latest || {}
     docs.value = tableDocs || {}
     tableTags.value = tagMap || {}
     collectMap.value = collects || {}
     tableSystems.value = systemMap || {}
+    // 服务端分页:只取当前页 items 和整库汇总,2万+表不再把全量 JSON 传给前端
+    await fetchTablePage(refresh, seq)
+    if (seq !== loadSeq) return
     // 字段总数需业务库元数据(DPA 还要拉整库字段),是可选统计:独立回源、静默失败,
     // 不阻塞表清单渲染;超时/失败就显示 -,不再弹「操作失败」盖住已加载的表
     // 2万+表时字段总数要整库 returnColumn=true,会拖垮后端;大 schema 不做这个可选统计,显示 -
-    if (tables.value.length <= COLUMN_COUNT_SKIP_LIMIT) {
+    if (tableSummary.value.tableCount <= COLUMN_COUNT_SKIP_LIMIT) {
       request.get(`${base}/column-count${q}${refresh ? (q ? '&' : '?') + 'refresh=true' : ''}`, { _silent: true })
         .then((count) => { if (seq === loadSeq) columnCount.value = count })
         .catch(() => {})

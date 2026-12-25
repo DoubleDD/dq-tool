@@ -185,7 +185,7 @@ class ServiceEnv(val config: AppConfig) {
     val autoTagService = AutoTagService(aiConfigService, aiService, tagService, tagRepo, scanRepo,
         tableDocRepo, dataSourceService, dialectFactory, scanAiTracker, endpointGuard = aiEndpointGuard)
     /** 元数据浏览/缓存编排:缓存优先 + 回源覆盖 + 不可达降级;结构写缓存统一走 metaWriteQueue */
-    val metadataService = MetadataService(dataSourceService, dialectFactory, scanRepo, schemaStatRepo, schemaDocRepo, metaCacheRepo)
+    val metadataService = MetadataService(dataSourceService, dialectFactory, scanRepo, schemaStatRepo, schemaDocRepo, metaCacheRepo, tagService)
     /** AI 表说明:表/字段结构复用 metadataService 的缓存优先路径(不再直连业务库绕过缓存) */
     val tableDocService = TableDocService(tableDocRepo, aiConfigService, aiService, metadataService)
     /** 批量 AI 打标(表列表批量打标弹窗 AI 页签):逐表把候选标记交模型选其一落标,source=AI */

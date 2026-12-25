@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -63,6 +64,22 @@ public class MetadataController {
     /** 表列表:本地缓存优先;refresh=true 强制从业务库拉最新结构覆盖本地缓存;数据源不可达时降级返回缓存 */
     public void listTables(Context ctx) throws SQLException {
         writeJson(ctx, service.listTables(dsId(ctx), ctx.queryParam("db"), ctx.pathParam("schema"), refresh(ctx)));
+    }
+
+    /** 表列表服务端分页:筛选/排序/切片在服务端完成,响应只给当前页与整库汇总(2 万+表不再全量 JSON) */
+    public void tablePage(Context ctx) throws SQLException {
+        int page = parseIntOrDefault(ctx.queryParam("page"), 1);
+        int pageSize = parseIntOrDefault(ctx.queryParam("pageSize"), 100);
+        Long filterTagId = parseLongOrNull(ctx.queryParam("filterTagId"));
+        List<Long> tagIds = new ArrayList<>();
+        for (String raw : ctx.queryParams("tagIds")) {
+            Long id = parseLongOrNull(raw);
+            if (id != null) tagIds.add(id);
+        }
+        boolean allItems = "true".equals(ctx.queryParam("all")) || "1".equals(ctx.queryParam("all"));
+        writeJson(ctx, service.listTablesPage(dsId(ctx), ctx.queryParam("db"), ctx.pathParam("schema"),
+                page, pageSize, ctx.queryParam("keyword"), ctx.queryParam("sort"), ctx.queryParam("order"),
+                ctx.queryParam("dataFilter"), filterTagId, tagIds, refresh(ctx), allItems));
     }
 
     /** 表列表页汇总:schema 下所有基表的字段总数;本地缓存优先,refresh=true 回源覆盖,不可达时降级返回缓存 */
@@ -209,5 +226,23 @@ public class MetadataController {
     /** refresh=true 强制从业务库拉最新结构并覆盖本地缓存(缺省读缓存) */
     private static boolean refresh(Context ctx) {
         return "true".equals(ctx.queryParam("refresh"));
+    }
+
+    private static int parseIntOrDefault(String value, int defaultValue) {
+        if (value == null || value.isBlank()) return defaultValue;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
+
+    private static Long parseLongOrNull(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
