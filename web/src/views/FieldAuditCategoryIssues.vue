@@ -1,5 +1,5 @@
 <template>
-  <div class="page-card">
+  <div class="page-card fa-page">
     <FieldAuditJobHeader :job-id="jobId" :detail="detail" active-page="category-issues" @refresh="reloadAll" />
 
     <!-- 多维筛选工具栏(页面 1:分类不准表清单) -->
@@ -42,7 +42,10 @@
       </div>
     </div>
 
-    <el-table :data="items" v-loading="loading" border row-key="id" @sort-change="onSortChange">
+    <div ref="tableWrapRef" class="fa-table-wrap">
+      <!-- max-height 取容器实际高度(ResizeObserver):表头固定 + 列表内部纵/横向滚动,横向滚动条与分页条始终留在视口内 -->
+      <el-table :data="items" v-loading="loading" border row-key="id"
+        :max-height="tableMaxHeight" scrollbar-always-on @sort-change="onSortChange">
       <el-table-column prop="sourceRowNo" label="序号" width="66" />
       <el-table-column prop="systemName" label="系统" width="160" sortable="custom" show-overflow-tooltip />
       <el-table-column prop="dbIp" label="数据库IP" width="128" />
@@ -83,7 +86,8 @@
       <template #empty>
         <el-empty description="当前筛选条件下没有分类不准的表" :image-size="60" />
       </template>
-    </el-table>
+      </el-table>
+    </div>
 
     <div class="pager-row">
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
@@ -135,7 +139,7 @@
 </template>
 
 <script setup>
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from '../utils/notify'
 import { downloadFile } from '../utils/download'
@@ -152,6 +156,15 @@ const page = ref(1)
 const size = ref(50)
 const loading = ref(false)
 const facets = ref({ systems: [], dbIps: [], dbSchemas: [], reviewCategories: [], suggestedCategories: [] })
+
+// 表格最大高度直接取外层容器实际高度(ResizeObserver):统计卡片/进度条显隐、筛选栏换行、窗口缩放都会自动重算
+const tableWrapRef = ref(null)
+const tableMaxHeight = ref(480)
+let tableWrapRO = null
+function updateTableMaxHeight() {
+  const h = tableWrapRef.value?.clientHeight
+  if (h) tableMaxHeight.value = Math.floor(h)
+}
 
 const filters = reactive({
   systemName: '',
@@ -271,18 +284,50 @@ function exportExcel(filteredOnly) {
   downloadFile(path)
 }
 
-onMounted(reloadAll)
-onActivated(() => reloadAll())
+onMounted(() => {
+  reloadAll()
+  updateTableMaxHeight()
+  tableWrapRO = new ResizeObserver(updateTableMaxHeight)
+  if (tableWrapRef.value) tableWrapRO.observe(tableWrapRef.value)
+})
+onActivated(() => {
+  reloadAll()
+  nextTick(updateTableMaxHeight)
+})
 onDeactivated(() => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null } })
-onUnmounted(() => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null } })
+onUnmounted(() => {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  tableWrapRO?.disconnect()
+  tableWrapRO = null
+})
 </script>
 
 <style scoped>
+/* 卡片高度锁成 el-main 可视高度(减上下 20px 外边距),列表吃掉剩余高度并在内部滚动;min-height 兜底过矮窗口 */
+.fa-page {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: calc(100% - 40px);
+  min-height: 480px;
+}
 .fa-filter-bar {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-bottom: 12px;
+}
+.fa-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.pager-row {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 </style>

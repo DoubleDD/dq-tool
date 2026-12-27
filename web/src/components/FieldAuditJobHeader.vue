@@ -88,7 +88,7 @@
 
     <!-- 抽屉:表级汇总 -->
     <el-drawer v-model="tablesDrawerVisible" title="表级汇总与匹配状态(逐行对照输入清单)" size="82%">
-      <el-table :data="tableRows" v-loading="tablesLoading" border size="small" max-height="650">
+      <el-table :data="tableRows" v-loading="tablesLoading" border size="small" max-height="calc(100vh - 120px)" scrollbar-always-on>
         <el-table-column prop="sourceRowNo" label="序号" width="65" />
         <el-table-column prop="systemName" label="系统" min-width="150" show-overflow-tooltip />
         <el-table-column prop="dbIp" label="数据库IP" width="125" />
@@ -126,7 +126,7 @@
 
     <!-- 抽屉:跨表一致性问题(C01~C03) -->
     <el-drawer v-model="consistencyDrawerVisible" title="跨表一致性问题(C01~C03)" size="78%">
-      <el-table :data="consistencyRows" v-loading="consistencyLoading" border size="small">
+      <el-table :data="consistencyRows" v-loading="consistencyLoading" border size="small" max-height="calc(100vh - 120px)" scrollbar-always-on>
         <el-table-column prop="systemName" label="系统" width="160" show-overflow-tooltip />
         <el-table-column prop="dbSchemaRaw" label="数据库模式" width="140" />
         <el-table-column prop="ruleId" label="规则" width="75" />
@@ -377,6 +377,7 @@ async function saveBindings() {
 
 <style scoped>
 .fa-header-wrap {
+  flex-shrink: 0;
   margin-bottom: 12px;
 }
 .fa-top-bar {
