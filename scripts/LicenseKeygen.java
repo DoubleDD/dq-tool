@@ -99,9 +99,10 @@ public class LicenseKeygen {
         // 5) 菜单列表(默认全部菜单,逗号分隔;勾选即客户实例侧边栏可见,不再区分基础/受控功能)
         System.out.println("菜单列表(逗号分隔,回车=全部菜单):");
         System.out.println("  全部菜单: datasource(数据源), dashboard(扫描记录), tags(标记统计), manual-collects(人工采集),");
-        System.out.println("            report-exports(报告列表), sample-exports(抽样导出), compare(数据比对), relations(ER 关系),");
-        System.out.println("            object-manage(对象管理), sql-console(SQL 控制台), lan-share(局域网共享), ai-usage(模型用量统计),");
-        System.out.println("            settings(系统设置), diagnostics(系统诊断), logs(运行日志), license-admin(授权管理)");
+        System.out.println("            report-exports(报告列表), sample-exports(抽样导出), field-audit(字段规范检查), compare(数据比对),");
+        System.out.println("            relations(ER 关系), object-manage(对象管理), sql-console(SQL 控制台), lan-share(局域网共享),");
+        System.out.println("            ai-usage(模型用量统计), settings(系统设置), diagnostics(系统诊断), error-center(错误中心),");
+        System.out.println("            logs(运行日志), license-admin(授权管理)");
         String menus = normalizeKeys(promptOptional(sc, "菜单列表"), KNOWN_MENUS, true);
         // 6) 免接口鉴权(演示用):true 时实例所有请求跳过 dq.access-token 校验
         String bypassAuth = prompt(sc, "免接口鉴权(true/false,演示用)", "false");
@@ -126,11 +127,11 @@ public class LicenseKeygen {
         return sc.nextLine().trim();
     }
 
-    /** 合法菜单 key,须与 common 模块 LicenseMenu 枚举保持一致 */
+    /** 合法菜单 key,须与 common 模块 LicenseMenu 枚举保持一致(导出中心恒显无需签入) */
     private static final java.util.List<String> KNOWN_MENUS = java.util.List.of(
             "datasource", "dashboard", "tags", "manual-collects", "report-exports", "sample-exports",
-            "compare", "relations", "object-manage", "sql-console", "lan-share", "ai-usage",
-            "settings", "diagnostics", "logs", "license-admin");
+            "field-audit", "compare", "relations", "object-manage", "sql-console", "lan-share", "ai-usage",
+            "settings", "diagnostics", "error-center", "logs", "license-admin");
 
     /**
      * 规范化逗号分隔 key 列表:剥离每项括号内的中文说明(允许直接粘贴上方提示的整行),

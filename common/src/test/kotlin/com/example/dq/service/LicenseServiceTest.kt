@@ -146,13 +146,21 @@ class LicenseServiceTest {
         val status = service.status()
         assertTrue(status.activated)
         assertEquals(setOf("dashboard", "export-center", "compare", "license-admin"), status.menus!!.toSet())
-        // 勾选的菜单校验通过;未勾选的拒绝
+        // 勾选的菜单校验通过;未勾选的(含字段规范检查)拒绝
         service.checkMenu(LicenseMenu.COMPARE)
         service.checkMenu(LicenseMenu.LICENSE_ADMIN, false)
+        assertThrows(LicenseMenuRequiredException::class.java) { service.checkMenu(LicenseMenu.FIELD_AUDIT) }
         assertThrows(LicenseMenuRequiredException::class.java) { service.checkMenu(LicenseMenu.LOGS) }
         assertThrows(LicenseMenuRequiredException::class.java) { service.checkMenu(LicenseMenu.DATASOURCE) }
         // 留档可见菜单列表(按枚举声明顺序规范化;恒显的导出中心在激活解析时并入,不回写留档)
         assertEquals("dashboard,compare,license-admin", service.listLicenses().single().menus)
+
+        // 显式勾选字段规范检查后放行
+        val withFieldAudit = service.generateLicense(
+            LicenseGenerateRequest("甲公司", "2027-12-31", menus = listOf("dashboard", "field-audit")))
+        service.activate(withFieldAudit.code)
+        assertTrue("field-audit" in service.status().menus!!)
+        service.checkMenu(LicenseMenu.FIELD_AUDIT)
     }
 
     @Test

@@ -133,6 +133,7 @@ const MENUS = [
   { key: 'manual-collects', label: '人工采集' },
   { key: 'report-exports', label: '报告列表' },
   { key: 'sample-exports', label: '抽样导出' },
+  { key: 'field-audit', label: '字段规范检查' },
   { key: 'compare', label: '数据比对' },
   { key: 'relations', label: 'ER 关系' },
   { key: 'object-manage', label: '对象管理' },
@@ -145,7 +146,9 @@ const MENUS = [
   { key: 'logs', label: '运行日志' },
   { key: 'license-admin', label: '授权管理' }
 ]
-const menuLabel = (key) => MENUS.find((m) => m.key === key)?.label || key
+// 授权恒显菜单(导出中心)不进勾选框,历史留档可能记录过其 key,展示时映射为中文名
+const ALWAYS_GRANTED_MENU_LABELS = { 'export-center': '导出中心' }
+const menuLabel = (key) => MENUS.find((m) => m.key === key)?.label || ALWAYS_GRANTED_MENU_LABELS[key] || key
 const menuKeys = (row) => (row.menus || '').split(',').filter(Boolean)
 
 // 默认不勾选的菜单:数据比对/系统诊断/错误中心/授权管理属受控与排错向功能,默认关闭避免误下发(仍可手动勾选)

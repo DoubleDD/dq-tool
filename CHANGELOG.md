@@ -4,6 +4,7 @@
 
 ### 修复
 
+- **授权码管理页与签发脚本漏列「字段规范检查」菜单**:在 `LicenseAdmin.vue` 签发菜单复选框(默认勾选、可按需关闭)与 `scripts/LicenseKeygen.java` 中补齐 `field-audit`(同步补齐 `LicenseKeygen.java` 遗漏的 `error-center`),并为历史留档补充 `export-center` 中文标签映射;需重新签发含 `field-audit` 的授权码并激活后即可见。
 - **数据中台 dpa-jdbc shares 独有表缺少备注**:标准 JDBC `getTables` 只返回 name/id、REMARKS 为空;表清单并集后对 shares 独有表逐表调 `/resources/tables/{name}?returnColumn=true&returnTag=false`,用 friendlyName/description 补回 comment(仅小 schema 补齐,见下方大表优化)。
 
 ### 优化
